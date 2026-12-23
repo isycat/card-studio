@@ -11,6 +11,7 @@ import androidx.compose.ui.draganddrop.DragAndDropEvent
 import androidx.compose.ui.draganddrop.domDataTransferOrNull
 import com.isycat.cardstudio.kit.io.LocalFile
 import com.isycat.cardstudio.kit.ui.TextFieldFocus
+import com.isycat.compose.components.LocalOnScreen
 import com.isycat.compose.web.BrowserClipboard
 import com.isycat.compose.web.bytesOf
 import kotlinx.coroutines.CoroutineScope
@@ -46,6 +47,8 @@ actual fun ReceivePageTransfers(
     val drops by rememberUpdatedState(drop)
     val pastes by rememberUpdatedState(paste)
     val hovers by rememberUpdatedState(hovering)
+    // An editor kept behind another tab, or made ready before it's shown, takes nothing.
+    if (!LocalOnScreen.current) return
     DisposableEffect(Unit) {
         val target = PageTransfers.Target({ drops(it) }, { pastes(it) }, { hovers(it) })
         PageTransfers.targets += target
