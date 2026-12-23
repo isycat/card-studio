@@ -1,0 +1,54 @@
+name: Build
+
+# Builds every module for the desktop and the browser, and runs the tests, ktlint and detekt.
+# It uses no secret, so it's safe to run for pull requests from forks. publish.yml does the publishing.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, dev ]
+    paths-ignore:
+      - "**.md"
+      - "LICENSE"
+  pull_request:
+    paths-ignore:
+      - "**.md"
+      - "LICENSE"
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install what the window tests need
+        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1 libfontconfig1
+
+      - name: Build, test and lint
+        run: xvfb-run -a ./gradlew build -Pbrowser --continue
+
+      - name: Keep the reports of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: "*/build/reports/"
+          retention-days: 7

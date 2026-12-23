@@ -248,6 +248,9 @@ shared Gradle setup, which is a build of its own.
 
 ## Building and testing
 
+GitHub Actions runs `build -Pbrowser` (every module, the tests, ktlint and detekt) for each push to dev or main and each
+pull request (`.github/workflows/build.yml`).
+
 Builds run on a warm Gradle daemon, so a small change rebuilds in seconds rather than minutes: never pass
 `--no-daemon`, or every run starts cold. The daemon quits by itself after 30 idle minutes.
 
