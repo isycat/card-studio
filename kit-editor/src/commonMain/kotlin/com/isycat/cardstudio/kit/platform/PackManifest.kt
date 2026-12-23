@@ -17,12 +17,34 @@ class PackManifest private constructor(private val files: Map<String, String>) {
         private const val HEX = 16
         private const val DIGITS = 16
 
-        /** A manifest's text: a line a name, its [key] and where its file is separated by a tab; `#` starts a comment. */
-        fun parse(text: String): PackManifest = PackManifest(
-            text.lineSequence().filter { it.isNotBlank() && !it.startsWith("#") }.associate { line ->
-                line.substringBefore('\t') to line.substringAfter('\t').trim()
-            },
-        )
+        @PublishedApi
+        internal const val PIECE = 100_000
+
+        /**
+         * A manifest's text: a line a name, its [key] and where its file is separated by a tab; `#` starts a comment.
+         * [between] runs after each piece of it, for a caller that pauses there.
+         */
+        inline fun parse(text: String, between: () -> Unit = {}): PackManifest {
+            val files = HashMap<String, String>()
+            var from = 0
+            while (from < text.length) {
+                // Whole lines, as many as end in the next piece.
+                val to = text.indexOf('\n', minOf(from + PIECE, text.length)).let { if (it < 0) text.length else it + 1 }
+                addTo(files, text.substring(from, to))
+                from = to
+                between()
+            }
+            return of(files)
+        }
+
+        @PublishedApi
+        internal fun of(files: Map<String, String>) = PackManifest(files)
+
+        @PublishedApi
+        internal fun addTo(files: MutableMap<String, String>, lines: String) =
+            lines.lineSequence().filter { it.isNotBlank() && !it.startsWith("#") }.forEach { line ->
+                files[line.substringBefore('\t')] = line.substringAfter('\t').trim()
+            }
 
         /** A name's key: the 64-bit FNV-1a hash of its UTF-8, in hex. */
         fun key(path: String): String {

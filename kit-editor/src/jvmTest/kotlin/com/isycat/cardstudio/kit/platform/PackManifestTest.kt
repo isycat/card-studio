@@ -3,6 +3,7 @@ package com.isycat.cardstudio.kit.platform
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class PackManifestTest {
     /** As card-studio-web's :packs writes the keys: the same answers there, or the site's files aren't found. */
@@ -28,5 +29,16 @@ class PackManifestTest {
         assertEquals("o/0a1b.png", manifest.fileFor("crowns/new/a.png"))
         assertEquals("mtg/library.tsv", manifest.fileFor("library.tsv"))
         assertNull(manifest.fileFor("crowns/b.png"))
+    }
+
+    // Pieces end at whole lines, wherever their size falls.
+    @Test
+    fun `a manifest longer than a piece is read whole`() {
+        val names = (0 until 5_000).map { "layers/$it.webp" }
+        val text = "# a comment\n" + names.joinToString("\n") { "${PackManifest.key(it)}\to/$it" }
+        var pieces = 0
+        val manifest = PackManifest.parse(text) { pieces++ }
+        assertTrue(pieces > 1)
+        names.forEach { assertEquals("o/$it", manifest.fileFor(it)) }
     }
 }

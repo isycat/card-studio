@@ -67,7 +67,7 @@ object SiteFiles {
             scope.async {
                 val text = fetched("${packs}m/$pack.tsv")?.decodeToString()
                 pause()
-                text?.let(PackManifest::parse)?.also { pause() }
+                text?.let { PackManifest.parse(it) { pause() } }
             }
         }
         return runCatching { fetching.await() }.getOrElse { problem ->
