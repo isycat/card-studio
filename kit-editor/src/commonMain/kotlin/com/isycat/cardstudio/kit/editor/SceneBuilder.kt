@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import com.isycat.cardstudio.kit.platform.PageWork
 import com.isycat.cardstudio.kit.platform.singleThread
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -56,8 +57,10 @@ class SceneBuilder<K : Any, S : Any>(threadName: String, private val prepare: su
     /** Renders [key]'s scene on the scene thread and passes it to [use] there, for exports. */
     suspend fun <T> withScene(key: K, use: (S) -> T): T = rendered(key, use)
 
-    private suspend fun <T> rendered(key: K, use: (S) -> T): T = withContext(dispatcher) {
-        prepare(key)
-        use(render(key))
+    private suspend fun <T> rendered(key: K, use: (S) -> T): T = PageWork.during {
+        withContext(dispatcher) {
+            prepare(key)
+            use(render(key))
+        }
     }
 }

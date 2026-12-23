@@ -14,29 +14,40 @@ import com.isycat.compose.components.LocalOnScreen
 
 /**
  * Each screen shown since it was opened, by its key: the [selected] one in front and the rest kept composed but neither
- * laid out nor drawn ([KeptScreen]), so going back to one shows it at once rather than building it again. One that is
- * neither selected nor in [open] is let go. With no [selected] (something else is in front), all are hidden.
+ * placed nor drawn ([KeptScreen]), so going back to one shows it at once rather than building it again. One that is
+ * neither selected nor in [open] is let go. With no [selected] (something else is in front), all are hidden. The
+ * [preparing] one is made ready before it's first shown: with no [selected], it's laid out and drawn too, under what is
+ * in front, which must cover it and take the pointer.
  */
 @Composable
-fun <K : Any> KeptScreens(selected: K?, open: Set<K>, content: @Composable (K) -> Unit) {
+fun <K : Any> KeptScreens(selected: K?, open: Set<K>, preparing: K? = null, content: @Composable (K) -> Unit) {
     val kept = remember { LinkedHashSet<K>() }
     if (selected != null) kept += selected
-    kept.retainAll { it == selected || it in open }
-    kept.forEach { k -> key(k) { KeptScreen(k == selected) { content(k) } } }
+    if (preparing != null) kept += preparing
+    kept.retainAll { it == selected || it == preparing || it in open }
+    kept.forEach { k -> key(k) { KeptScreen(k == selected, selected == null && k == preparing) { content(k) } } }
 }
 
 /**
- * [content], filling the box while [shown]; otherwise composed only. A hidden one can't have the keyboard (a field in it
- * that had it loses it, and none can take it), isn't in the semantics tree, and shows nothing over the window: its
- * tooltips and dialogs wait until it's back ([LocalOnScreen]).
+ * [content], filling the box while [shown] or [preparing]; otherwise composed and measured only, neither placed nor
+ * drawn. One not [shown] can't have the keyboard (a field in it that had it loses it, and none can take it), isn't in the
+ * semantics tree, and shows nothing over the window: its tooltips and dialogs wait until it's back ([LocalOnScreen]).
  */
 @Composable
-fun KeptScreen(shown: Boolean, content: @Composable () -> Unit) {
-    val place = if (shown) Modifier.fillMaxSize() else Unplaced.clearAndSetSemantics {}
+fun KeptScreen(shown: Boolean, preparing: Boolean = false, content: @Composable () -> Unit) {
+    val place = when {
+        shown -> Modifier.fillMaxSize()
+        preparing -> Modifier.fillMaxSize().clearAndSetSemantics {}
+        else -> Unplaced.clearAndSetSemantics {}
+    }
     Box(place.focusProperties { canFocus = shown }) {
         CompositionLocalProvider(LocalOnScreen provides shown, content = content)
     }
 }
 
-// Neither measures nor places what it holds, so nothing of it is laid out, drawn or under the pointer.
-private val Unplaced = Modifier.layout { _, _ -> layout(0, 0) {} }
+// Measures what it holds as it will be shown, so showing it measures nothing again, but doesn't place it: nothing of it is
+// drawn or under the pointer.
+private val Unplaced = Modifier.layout { measurable, constraints ->
+    measurable.measure(constraints.copy(minWidth = constraints.maxWidth, minHeight = constraints.maxHeight))
+    layout(0, 0) {}
+}

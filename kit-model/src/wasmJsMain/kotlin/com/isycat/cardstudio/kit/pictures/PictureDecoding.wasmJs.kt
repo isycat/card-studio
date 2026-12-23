@@ -17,6 +17,9 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
 import kotlin.io.encoding.Base64
 
+/** Told true as the worker thread is given a picture to decode, and false once it's done. */
+var onDecoding: (began: Boolean) -> Unit = {}
+
 actual fun decodePicture(file: PictureFile, stored: Boolean, done: (Image?) -> Unit) {
     // The format is told from the file's first chunks. Where they run past HEAD, as a long comment might, Skia decodes it.
     val format = LosslessFormat.of(file.start(HEAD))
@@ -24,7 +27,11 @@ actual fun decodePicture(file: PictureFile, stored: Boolean, done: (Image?) -> U
         done(skiaDecoded(file, stored))
         return
     }
-    WorkerDecoder.decode(file, format, stored, done)
+    onDecoding(true)
+    WorkerDecoder.decode(file, format, stored) { image ->
+        onDecoding(false)
+        done(image)
+    }
 }
 
 actual suspend fun pictureOf(info: ImageInfo, pixels: ByteArray): Image = pictureOf(info, jsBytesOf(pixels).buffer)

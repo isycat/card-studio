@@ -7,6 +7,7 @@ import com.isycat.cardstudio.kit.io.Basics
 import com.isycat.cardstudio.kit.io.BundledFiles
 import com.isycat.cardstudio.kit.io.Tar
 import com.isycat.cardstudio.kit.pictures.PictureFile
+import com.isycat.cardstudio.kit.pictures.onDecoding
 import com.isycat.compose.web.bytesOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -30,6 +31,11 @@ object SiteFiles {
     private const val PACKS = "assets/"
     private const val PIECE = 512 * 1024
     private val loaded = mutableSetOf<String>()
+
+    init {
+        onDecoding = { began -> if (began) PageWork.begin() else PageWork.end() }
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     // Each pack's manifest, fetched once however many of its files are asked for at once.
@@ -74,8 +80,10 @@ object SiteFiles {
     suspend fun fileWhenReachable(path: String): ByteArray? = Backoff.retried { file(path) }
 
     /** The picture file the site has at [path], as [fileWhenReachable] finds it. */
-    suspend fun pictureWhenReachable(path: String): PictureFile? = Backoff.retried {
-        addressOf(path)?.let { fetchOrNull(it).await<JsAny?>() }?.let { PictureFile(it.unsafeCast<Int8Array>()) }
+    suspend fun pictureWhenReachable(path: String): PictureFile? = PageWork.during {
+        Backoff.retried {
+            addressOf(path)?.let { fetchOrNull(it).await<JsAny?>() }?.let { PictureFile(it.unsafeCast<Int8Array>()) }
+        }
     }
 
     /** Whether every file under [prefix] has been [load]ed. */

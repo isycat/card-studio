@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import com.isycat.cardstudio.kit.platform.PageWork
 import com.isycat.cardstudio.kit.platform.oneThread
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -29,7 +30,12 @@ fun LaidOutInTurn(content: @Composable () -> Unit) {
 }
 
 /** Runs [atFrame] as a frame starts, one that nothing else has asked for this way, after those that asked before it. */
-internal suspend fun inTurn(atFrame: () -> Unit) = turns.withLock { withFrameNanos { atFrame() } }
+internal suspend fun inTurn(atFrame: () -> Unit) = PageWork.during {
+    turns.withLock {
+        PageWork.giveWay()
+        withFrameNanos { atFrame() }
+    }
+}
 
 // Held for a frame by each in turn, in the order they asked.
 private val turns = Mutex()

@@ -1,6 +1,7 @@
 package com.isycat.cardstudio.kit.ui
 
 import androidx.compose.runtime.Composable
+import com.isycat.cardstudio.kit.platform.PageWork
 import com.isycat.cardstudio.kit.platform.SiteFiles
 
 @Composable
@@ -10,8 +11,10 @@ actual fun WhenBundledFilesReady(prefix: String, parse: suspend () -> Unit, cont
         prefix,
         prefix in parsed,
         {
-            SiteFiles.load(prefix)
-            parse()
+            PageWork.during {
+                SiteFiles.load(prefix)
+                parse()
+            }
             parsed += prefix
         },
         content,

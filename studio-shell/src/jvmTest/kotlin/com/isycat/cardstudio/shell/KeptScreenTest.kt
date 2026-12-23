@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -102,5 +103,32 @@ class KeptScreenTest {
         open = setOf("a")
         waitForIdle()
         assertEquals(listOf("b"), disposed, "b, closed while hidden, is disposed")
+    }
+
+    // One made ready behind another screen is laid out and drawn there, but can't be reached; shown, it isn't built again.
+    @Test
+    fun `a screen made ready is drawn before it's shown, and kept`() = runComposeUiTest {
+        var selected by mutableStateOf<String?>(null)
+        var preparing by mutableStateOf<String?>("a")
+        var open by mutableStateOf(emptySet<String>())
+        var built = 0
+        var drawn = 0
+        setContent {
+            KeptScreens(selected, open, preparing) { k ->
+                remember { built++ }
+                Text(k, Modifier.testTag(k).drawBehind { drawn++ })
+            }
+        }
+        waitForIdle()
+        assertTrue(drawn > 0, "it's drawn while it's made ready")
+        assertTrue(onAllNodesWithTag("a").fetchSemanticsNodes().isEmpty(), "it isn't in the semantics tree")
+
+        open = setOf("a")
+        preparing = null
+        waitForIdle()
+        selected = "a"
+        waitForIdle()
+        assertEquals(1, onAllNodesWithTag("a").fetchSemanticsNodes().size)
+        assertEquals(1, built)
     }
 }
