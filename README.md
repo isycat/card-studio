@@ -229,22 +229,22 @@ Settings (page, spacing, last folders, recent projects, plugin switches, changed
 ## Publishing
 
 The modules the card plugins and the web app build with (`kit-model`, `kit-editor`, `generator-api`, `plugin-api`,
-`layered-export`, `studio-shell`, `kit-dev`) and each plugin's `model`, `render` and `plugin` can be published to
-repo.isycat.com, which has a public area and a private one. A plugin's `.csplugin` goes with it, as
-`<group>:csplugin`. The token is read from `ISYCAT_REPO_MASTER_TOKEN`.
+`layered-export`, `studio-shell`, `kit-dev`) and each plugin's `model`, `render` and `plugin` are published to the
+private area of repo.isycat.com. A plugin's `.csplugin` goes with it, as `<group>:csplugin`. No package has a plugin's
+fonts, symbols or card designs: those are in its bundle (`BasicsStore`).
 
-```
-gradlew publishAllPublicationsToIsycatPrivateRepository -Pbrowser   # the private area
-gradlew publishAllPublicationsToIsycatRepository -Pbrowser          # the public area
-gradlew publishToMavenLocal -Pbrowser                               # this computer only, to try it
-```
+GitHub Actions publishes them (`.github/workflows/publish.yml` in each repository), with the token in the
+`ISYCAT_REPO_MASTER_TOKEN` secret:
 
-The shared Gradle setup (`build-logic`) is a build of its own, published the same way with `-p build-logic`:
-`gradlew -p build-logic publishAllPublicationsToIsycatPrivateRepository`. The web app needs it.
+- a push to `main` publishes `1.0.0-SNAPSHOT`
+- a tag `release-<version>` publishes that version
 
-`-Pbrowser` adds the browser targets. Publish compose-lib first, then cardSTUDIO, then the plugins, each from a fresh
-clone, so that no file left by an older build is in an artifact. No artifact has a plugin's fonts, symbols or card
-designs: those are in its bundle (`BasicsStore`).
+cardSTUDIO and the plugins are released with the same version: tag cardSTUDIO first, because a plugin's workflow builds
+against cardSTUDIO's tag of the same name. compose-lib is published on its own, and `COMPOSE_LIB` (`Versions.kt`) names the
+version used; set it to a released one before tagging a release.
+
+To try it on one computer: `gradlew publishToMavenLocal -Pbrowser`, and `gradlew -p build-logic publishToMavenLocal` for the
+shared Gradle setup, which is a build of its own.
 
 ## Building and testing
 

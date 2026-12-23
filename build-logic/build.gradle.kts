@@ -21,3 +21,26 @@ dependencies {
 // Published too, for a build without cardSTUDIO beside it (card-studio-web): `gradlew -p build-logic publish…`.
 group = "com.isycat.cardstudio"
 apply(from = "src/main/kotlin/com.isycat.cardstudio.publish.gradle.kts")
+
+// CARD_STUDIO, for the card plugins and the web app: cardSTUDIO's modules are published with this build, as its version.
+val cardStudioVersion by tasks.registering {
+    val name = version.toString()
+    val sources = layout.buildDirectory.dir("generated/version")
+    inputs.property("version", name)
+    outputs.dir(sources)
+    doLast {
+        val file = sources.get().file("com/isycat/cardstudio/gradle/CardStudioVersion.kt").asFile
+        file.parentFile.mkdirs()
+        file.writeText(
+            """
+            package com.isycat.cardstudio.gradle
+
+            /** The version of cardSTUDIO's modules that a card plugin or the web app is published against. */
+            const val CARD_STUDIO = "$name"
+
+            """.trimIndent(),
+        )
+    }
+}
+
+sourceSets.main { kotlin.srcDir(cardStudioVersion) }
