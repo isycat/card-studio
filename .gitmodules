@@ -1,0 +1,6 @@
+[submodule "compose-lib"]
+	path = compose-lib
+	url = https://github.com/isycat/compose-lib.git
+[submodule "eufymake-lib"]
+	path = eufymake-lib
+	url = https://github.com/isycat/eufymake-lib.git

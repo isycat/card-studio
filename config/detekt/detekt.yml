@@ -1,0 +1,103 @@
+# Overrides on top of detekt's default rule set (buildUponDefaultConfig = true in the root build).
+
+naming:
+  MatchingDeclarationName:
+    # A multiplatform module names a platform's files after their declaration and the platform: LocalFile.wasmJs.kt.
+    multiplatformTargets: ['common', 'jvm', 'wasmJs']
+  FunctionNaming:
+    # Composables are named like types (the Compose convention).
+    ignoreAnnotated: ['Composable']
+    # Where a rule lets tests off: detekt's own test folders, and the app's other test suites (see app/build.gradle.kts).
+    # The rules below that let tests off by default name the same list.
+    excludes: &tests
+      - '**/test/**'
+      - '**/androidTest/**'
+      - '**/commonTest/**'
+      - '**/jvmTest/**'
+      - '**/androidUnitTest/**'
+      - '**/androidInstrumentedTest/**'
+      - '**/jsTest/**'
+      - '**/iosTest/**'
+      - '**/testFixtures/**'
+      - '**/integrationTest/**'
+      - '**/screenshots/**'
+      - '**/zoomBenchmark/**'
+      - '**/editorBenchmark/**'
+
+complexity:
+  LongParameterList:
+    # A composable's parameters are its API (modifier, state, callbacks); they aren't bundled into objects. Parameters
+    # with defaults are optional configuration, not a burden on the caller.
+    ignoreAnnotated: ['Composable']
+    ignoreDefaultParameters: true
+  # UI layout branches and runs long by nature, and reshaping it risks changing what's on screen, so these two metrics
+  # apply to everything but composables.
+  CyclomaticComplexMethod:
+    ignoreAnnotated: ['Composable']
+    ignoreSimpleWhenEntries: true
+  LongMethod:
+    ignoreAnnotated: ['Composable']
+  TooManyFunctions:
+    # Private helpers (a screen's small composables, a parser's steps) are how a file stays readable.
+    ignorePrivate: true
+    ignoreOverridden: true
+    excludes: *tests
+
+exceptions:
+  InstanceOfCheckForException:
+    excludes: *tests
+  ThrowingExceptionsWithoutMessageOrCause:
+    excludes: *tests
+  TooGenericExceptionCaught:
+    excludes: *tests
+
+performance:
+  ForEachOnRange:
+    excludes: *tests
+  SpreadOperator:
+    excludes: *tests
+
+potential-bugs:
+  UnsafeCallOnNullableType:
+    excludes: *tests
+
+empty-blocks:
+  EmptyFunctionBlock:
+    # An override that deliberately does nothing (a test fake's close()) is the point, not an accident.
+    ignoreOverridden: true
+
+style:
+  DestructuringDeclarationWithTooManyEntries:
+    maxDestructuringEntries: 4
+  MaxLineLength:
+    # ktlint enforces line length (max_line_length in .editorconfig): one limit, one tool.
+    active: false
+  ReturnCount:
+    # Early returns are idiomatic Kotlin: `?: return` guard clauses don't count, and a function may have three.
+    max: 3
+    excludeGuardClauses: true
+  LoopWithTooManyJumpStatements:
+    maxJumpCount: 2
+  MagicNumber:
+    # Numbers are fine where they're named: property, local and constant declarations, and named arguments (the
+    # default). Composables are layout (dp sizes, colours); ranges are self-describing.
+    ignorePropertyDeclaration: true
+    ignoreLocalVariableDeclaration: true
+    ignoreAnnotated: ['Composable']
+    ignoreRanges: true
+    # The tests (as above), and build scripts.
+    excludes:
+      - '**/test/**'
+      - '**/androidTest/**'
+      - '**/commonTest/**'
+      - '**/jvmTest/**'
+      - '**/androidUnitTest/**'
+      - '**/androidInstrumentedTest/**'
+      - '**/jsTest/**'
+      - '**/iosTest/**'
+      - '**/testFixtures/**'
+      - '**/integrationTest/**'
+      - '**/screenshots/**'
+      - '**/zoomBenchmark/**'
+      - '**/editorBenchmark/**'
+      - '**/*.kts'

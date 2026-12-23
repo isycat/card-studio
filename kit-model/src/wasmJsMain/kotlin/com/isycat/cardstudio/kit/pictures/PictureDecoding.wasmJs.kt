@@ -1,0 +1,263 @@
+@file:OptIn(ExperimentalWasmJsInterop::class, ExperimentalSkikoApi::class)
+@file:Suppress("UnusedParameter") // The JavaScript reads them.
+
+package com.isycat.cardstudio.kit.pictures
+
+import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.ColorAlphaType
+import org.jetbrains.skia.ColorSpace
+import org.jetbrains.skia.ColorType
+import org.jetbrains.skia.Image
+import org.jetbrains.skia.ImageInfo
+import org.jetbrains.skia.webext.installPixelsFromArrayBuffer
+import org.jetbrains.skiko.ExperimentalSkikoApi
+import org.khronos.webgl.ArrayBuffer
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.coroutines.startCoroutine
+import kotlin.io.encoding.Base64
+
+actual fun decodePicture(file: PictureFile, stored: Boolean, done: (Image?) -> Unit) {
+    // The format is told from the file's first chunks. Where they run past HEAD, as a long comment might, Skia decodes it.
+    val format = LosslessFormat.of(file.start(HEAD))
+    if (format == null) {
+        done(skiaDecoded(file, stored))
+        return
+    }
+    WorkerDecoder.decode(file, format, stored, done)
+}
+
+actual suspend fun pictureOf(info: ImageInfo, pixels: ByteArray): Image = pictureOf(info, jsBytesOf(pixels).buffer)
+
+private suspend fun pictureOf(info: ImageInfo, pixels: ArrayBuffer): Image {
+    val bitmap = Bitmap()
+    try {
+        check(bitmap.installPixelsFromArrayBuffer(info, pixels, info.minRowBytes)) { "Skia took no pixels" }
+        bitmap.setImmutable()
+        return Image.makeFromBitmap(bitmap)
+    } finally {
+        bitmap.close()
+    }
+}
+
+// How much of a file is looked at to tell its format.
+private const val HEAD = 4096
+
+private fun skiaDecoded(file: PictureFile, stored: Boolean): Image? = if (stored) storedPixelsOf(file.bytes) else rasterOf(file.bytes)
+
+/**
+ * Decodes pictures on a worker thread with the browser's own decoder, reading the pixels back through WebGL so nothing
+ * premultiplies or colour-manages them on the way, and premultiplying them the way Skia's decoder for the format does.
+ * The pixels go into Skia in one copy.
+ *
+ * Before the first picture it decodes two reference pictures, a PNG and a lossless WebP holding every pairing of
+ * colour and alpha, both ways, and uses the worker only if every pixel matches Skia's. Until that's known, pictures
+ * wait; where it fails (a browser without WebGL in workers, or a decoder that differs), Skia decodes everything.
+ */
+private object WorkerDecoder {
+    private enum class State { UNKNOWN, CHECKING, WORKER, SKIA }
+
+    private class Request(val file: PictureFile, val format: LosslessFormat, val stored: Boolean, val done: (Image?) -> Unit)
+
+    private var state = State.UNKNOWN
+    private val waiting = ArrayList<Request>()
+    private var worker: JsAny? = null
+    private var nextId = 0
+    private val answers = HashMap<Int, (width: Int, height: Int, pixels: JsAny?, problem: String?) -> Unit>()
+
+    fun decode(file: PictureFile, format: LosslessFormat, stored: Boolean, done: (Image?) -> Unit) {
+        when (state) {
+            State.WORKER -> viaWorker(file, format, stored, done = done)
+            State.SKIA -> done(skiaDecoded(file, stored))
+            State.CHECKING -> waiting += Request(file, format, stored, done)
+            State.UNKNOWN -> {
+                waiting += Request(file, format, stored, done)
+                check()
+            }
+        }
+    }
+
+    private fun settle(next: State, why: String) {
+        state = next
+        println(
+            if (next == State.WORKER) "cardSTUDIO pictures: decoded on a worker thread ($why)" else "cardSTUDIO pictures: decoded by Skia on the UI thread ($why)",
+        )
+        val queued = waiting.toList()
+        waiting.clear()
+        // Each in a task of its own: the browser copies a file to hand it to the worker.
+        queued.forEach { Arrivals.next { decode(it.file, it.format, it.stored, it.done) } }
+    }
+
+    private fun check() {
+        state = State.CHECKING
+        worker = runCatching { startWorker(WORKER_SCRIPT) }.getOrNull()
+        if (worker == null) return settle(State.SKIA, "no worker")
+        val cases = listOf(REFERENCE_PNG to LosslessFormat.PNG, REFERENCE_WEBP to LosslessFormat.WEBP).flatMap { (encoded, format) ->
+            val file = PictureFile(Base64.decode(encoded))
+            listOf(false, true).map { stored -> Triple(file, format, stored) }
+        }
+        var left = cases.size
+        var problem: String? = null
+        cases.forEach { (file, format, stored) ->
+            viaWorker(file, format, stored, false) { image ->
+                val expected = skiaDecoded(file, stored)
+                val matches = image != null && expected != null && pixelsOf(image).contentEquals(pixelsOf(expected))
+                if (!matches && problem == null) problem = "${format.name.lowercase()}${if (stored) " as stored" else ""} differs from Skia's"
+                image?.close()
+                expected?.close()
+                if (--left == 0) problem?.let { settle(State.SKIA, it) } ?: settle(State.WORKER, "matches Skia's pixels")
+            }
+        }
+    }
+
+    private fun viaWorker(file: PictureFile, format: LosslessFormat, stored: Boolean, fallBack: Boolean = true, done: (Image?) -> Unit) {
+        val id = nextId++
+        answers[id] = { width, height, pixels, problem ->
+            if (pixels == null) {
+                // The browser couldn't (a picture larger than WebGL takes): Skia can.
+                if (fallBack) println("cardSTUDIO pictures: one decoded by Skia ($problem)")
+                done(if (fallBack) skiaDecoded(file, stored) else null)
+            } else if (fallBack) {
+                Arrivals.next { installed(width, height, pixels.unsafeCast<ArrayBuffer>(), done) }
+            } else {
+                installed(width, height, pixels.unsafeCast<ArrayBuffer>(), done)
+            }
+        }
+        val request = decodeRequest(id, file.js, format.type, if (stored) "" else format.premultiply)
+        postDecode(worker!!, request) { answerId, width, height, pixels, problem ->
+            answers.remove(answerId)?.invoke(width, height, pixels, problem)
+        }
+    }
+
+    // The worker's premultiplied RGBA pixels as a Skia picture: one copy into Skia's memory, which the picture keeps.
+    private fun installed(width: Int, height: Int, pixels: ArrayBuffer, done: (Image?) -> Unit) {
+        suspend {
+            pictureOf(ImageInfo(width, height, ColorType.RGBA_8888, ColorAlphaType.PREMUL, ColorSpace.sRGB), pixels)
+        }.startCoroutine(Continuation(EmptyCoroutineContext) { done(it.getOrNull()) })
+    }
+
+    // [image]'s pixels as premultiplied RGBA, to compare.
+    private fun pixelsOf(image: Image): ByteArray {
+        val bitmap = Bitmap()
+        try {
+            bitmap.allocPixels(ImageInfo(image.width, image.height, ColorType.RGBA_8888, ColorAlphaType.PREMUL))
+            image.readPixels(bitmap)
+            return bitmap.readPixels() ?: ByteArray(0)
+        } finally {
+            bitmap.close()
+        }
+    }
+
+    // A PNG and a lossless WebP, 256 × 256: red is x and alpha is y, so every pairing of the two is there, and green and
+    // blue other values of x. Made with Pillow 13 (WebP with exact=True, so colour under no alpha is kept).
+    private const val REFERENCE_PNG =
+        "iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAADIElEQVR4nO3UAQkAMQDEsBs8zL/ivZAmUAs9e9t5V1Kwb9sZkGQA" +
+            "EGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYA" +
+            "EGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYA" +
+            "EGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYA" +
+            "EGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYA" +
+            "EGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYA" +
+            "EGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYA" +
+            "EGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYA" +
+            "EGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYA" +
+            "EGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYA" +
+            "EGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYA" +
+            "EGYAEGYAEGYAEPYDmfMMBDcR4bsAAAAASUVORK5CYII="
+
+    private const val REFERENCE_WEBP = "UklGRkQAAABXRUJQVlA4TDcAAAAv/8A/ELkKRPQ/dhEF73+ATNpm/k1Xws7M/xxMQNb0fuQ///nPf/7zn//85z//+c9//vOf/xoGAA=="
+
+    /**
+     * The worker: decodes a picture with createImageBitmap, unpremultiplied and without colour conversion, reads its
+     * pixels back with WebGL 2, premultiplies them as asked, and hands them back.
+     */
+    private const val WORKER_SCRIPT = """
+const gl = new OffscreenCanvas(1, 1).getContext('webgl2', { premultipliedAlpha: false, antialias: false, depth: false, stencil: false });
+const maxSize = gl ? gl.getParameter(gl.MAX_TEXTURE_SIZE) : 0;
+function premultiply(p, how) {
+  for (let i = 0; i < p.length; i += 4) {
+    const a = p[i + 3];
+    if (a === 255) continue;
+    for (let c = i; c < i + 3; c++) p[c] = how === 'webp' ? (p[c] * a * 32897) >>> 23 : ((p[c] * a + 127) / 255) | 0;
+  }
+}
+onmessage = async (event) => {
+  const { id, bytes, type, premultiplied } = event.data;
+  try {
+    if (!gl) throw new Error('no WebGL 2 in workers');
+    const picture = await createImageBitmap(new Blob([bytes], { type }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    const width = picture.width, height = picture.height;
+    if (width > maxSize || height > maxSize) { picture.close(); throw new Error(width + ' x ' + height + ' is larger than WebGL takes'); }
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, picture);
+    picture.close();
+    const framebuffer = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    const pixels = new Uint8Array(width * height * 4);
+    gl.pixelStorei(gl.PACK_ALIGNMENT, 1);
+    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(framebuffer);
+    gl.deleteTexture(texture);
+    const error = gl.getError();
+    if (error !== gl.NO_ERROR) throw new Error('WebGL error ' + error);
+    if (premultiplied) premultiply(pixels, premultiplied);
+    postMessage({ id, width, height, pixels: pixels.buffer }, [pixels.buffer]);
+  } catch (e) {
+    postMessage({ id, problem: String(e && e.message || e) });
+  }
+};
+"""
+}
+
+/**
+ * Hands decoded pictures to the app one an animation frame. Each is uploaded to the GPU the first time it's drawn, which
+ * for a frame layer at four times the size takes tens of milliseconds; pictures that finish decoding together would
+ * otherwise all be uploaded in the same frame.
+ */
+private object Arrivals {
+    private val queue = ArrayDeque<() -> Unit>()
+    private var scheduled = false
+
+    fun next(arrive: () -> Unit) {
+        queue.addLast(arrive)
+        schedule()
+    }
+
+    private fun schedule() {
+        if (scheduled || queue.isEmpty()) return
+        scheduled = true
+        onNextFrame {
+            scheduled = false
+            queue.removeFirstOrNull()?.invoke()
+            schedule()
+        }
+    }
+}
+
+// After the next frame is drawn, in a task of its own, so what a picture's arrival sets off isn't added to that frame's.
+private fun onNextFrame(run: () -> Unit): Unit = js("{ requestAnimationFrame(() => setTimeout(run)); }")
+
+private fun startWorker(script: String): JsAny =
+    js("new Worker(URL.createObjectURL(new Blob([script], { type: 'text/javascript' })))")
+
+// What the worker is asked to decode: [bytes] (a JS Int8Array) of the media [type], premultiplied as [premultiplied] says.
+private fun decodeRequest(id: Int, bytes: JsAny, type: String, premultiplied: String): JsAny =
+    js("({ id, bytes, type, premultiplied })")
+
+// Sends [request] to [worker], and has its answer handed to [answered] (pixels null, and the problem, when it failed).
+private fun postDecode(
+    worker: JsAny,
+    request: JsAny,
+    answered: (id: Int, width: Int, height: Int, pixels: JsAny?, problem: String?) -> Unit,
+): Unit = js(
+    """{
+        if (!worker.__answered) worker.onmessage = (e) => worker.__answered(e.data.id, e.data.width | 0, e.data.height | 0, e.data.pixels || null, e.data.problem || null);
+        worker.__answered = answered;
+        worker.postMessage(request);
+    }""",
+)

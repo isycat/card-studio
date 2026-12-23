@@ -1,0 +1,280 @@
+# cardSTUDIO
+
+Compose Desktop tool that lays out TCG card images on a printable sheet and exports one full-resolution PNG per layer.
+
+The window has a rail of microapps down the left: the Sheet first, then any plugins' tabs, and Settings last. Across
+the top is the title bar (on Windows it replaces the system's; elsewhere it sits under it): cardSTUDIO's name, the menu
+behind the hamburger (New, Open, Save and Save as, Undo and Redo, and Load plugin), a tab for each document open (every
+project open, and what each plugin tab has open, with a dot while unsaved and a × to close it; picking one shows it on
+its tab on the rail), then Undo and Redo. Saving shows a brief "Saved" bubble. Several projects can be open at once: New
+and Open each open one in a tab of its own (in place of a new project nothing has been done to yet), opening a project
+that's open already goes to its tab, and closing a project asks about its unsaved changes first. Closing the last one
+leaves a new project open, and closing the window asks about every project with unsaved changes.
+The status bar along the bottom says what just happened, in messages that fade, and gives sizes in px and mm: the
+selected cards', or the sheet's when none are selected. Before a project has any cards, the sheet offers to add some
+and lists the five projects opened most recently, each opening with a click.
+
+## The sheet
+
+- Scale: 4000 px = 89.9 mm (about 1130 DPI, written into each PNG).
+- Page: A4 (default), US Letter or custom size, portrait or landscape.
+- Layout: across (X) and down (Y) in mm, measured as **pitch** (card to card, edge to same edge; the default, leaving
+  3 mm between standard cards) or **spacing** (the gap between neighbouring cards). Spacing below 0, or a pitch
+  smaller than the cards, overlaps them. The hint under the fields gives the other measure: the gap or overlap a pitch
+  leaves, or the pitch a spacing makes. The block of cards is centred by default and can be placed at any corner or
+  edge.
+- Every mm field takes a sum as well as a number: `63.5+4` or `(210 - 3*63.5) / 2`, with + - * / (or × ÷) and
+  brackets. The sum stays in the field with its result beside it and is saved in the project, so its parts can be
+  changed later; pressing Enter twice swaps it for the plain result.
+- Card size: with cards selected, the side panel sets their width and height, typed in mm or px (`63.5`, `2825px`, or
+  a sum of either), linked to keep their proportions until the link beside them is clicked. Reset gives them back
+  their images' own size.
+- Fill gaps (under Processing): each card's edge pixels stretch out until they meet the next card's halfway across the
+  gap, and a margin (1 mm by default) past the outer cards, so a cut that drifts still lands on the card's colours.
+  Rounded corners are squared off first, carrying on the border of the two edges beside them, so the fill meets
+  without notches where four corners meet.
+
+## Cards and images
+
+- Add images by drag and drop, Ctrl/Cmd+V or the + beside Cards. Dropping on a card, or a card's add/paste layer
+  actions, adds an image to it. An image dragged or copied from a web page keeps its address, and a pasted or dropped
+  image address is downloaded; both reload from the web.
+- Right-click the sheet for Add images, Paste, Reload all and Reload selected. Right-click a card, in the list or on the
+  sheet, for its menu: reload, add or paste a layer, duplicate, export, move, remove.
+- Cards reorder by dragging their header in the list, or dragging them onto another slot on the sheet. Ctrl/Cmd+C, X
+  and V copy, cut and paste the selected cards.
+- Reload from source per image (click its thumbnail), per card (its menu), for selected cards or for all (the sheet's
+  menu): files are read again, web images downloaded again. Pasted images have no source file until the project is
+  saved.
+
+## Layers
+
+- Layers are tags. Each image on a card has one tag, shown as a pill you can click to change, and every card's image
+  with the same tag is exported together. The built-in tags are detected from the pixels: **Color** (opaque colour
+  art), **Overlay** (colour with lots of transparency), **White** (white-only mask for white ink) and **Depth** (opaque
+  greyscale depth/height/texture map). Custom tags can be made from any pill or the Layers panel, renamed, and deleted
+  once unused. Several of a card's images can share a tag: they merge into that tag's sheet in order, bottom first.
+- Layers stack in the order of the tag chips above the preview: drag a chip sideways to restack every card, the
+  preview and the export alike (the order is saved in the project). Within one tag, a card's images reorder by
+  dragging them sideways in the list.
+- Layer settings: **opacity**, **dithering** (tones turned into dots, 0.1 mm across by default; on for White by
+  default, and opacity thins the dots rather than fading them) and, for a Depth map, its **height** (0.3 mm by
+  default). Set them for every card per tag by opening the tag in the Layers panel, and for one card's image in the
+  side panel when its card is selected. A card's own setting wins over its tag's; the reset button beside a setting's
+  label takes it back to the tag's (or, for a tag, to the default). Only settings that were changed are saved.
+
+## Preview
+
+- The sheet preview zooms (scroll wheel, buttons), pans (drag the paper, or middle-drag anywhere on it), fits the page
+  to the view, or shows it 1:1 (one image pixel per screen pixel). Zoomed in past the page's edges, a minimap of the
+  whole page outlines the part in view; click or drag in it to move there.
+- Millimetre rulers run along the top and left, reading 0,0 at the page's top-left corner (faded where negative), with
+  the page's extent shaded and the pointer's position marked on both.
+- Measure (M, or the ruler button at the end of the zoom bar) drags a measurement across the sheet, shown in mm and
+  px with its across and down parts. Each end snaps to the nearest corner, edge midpoint or centre of a card or the
+  page, and Shift keeps it level or upright. It stays until the next one, or until Escape.
+- Tag chips choose which layers the preview stacks; white and depth start hidden. The paper button in the zoom bar
+  switches between white, grey and black paper so white layers can be seen, and while White is the only layer shown
+  the paper is dimmed right down whatever its colour.
+
+## Export and undo
+
+Export, under the card list, writes one PNG per tag across all cards (`color.png`, `depth.png`, `gold-foil.png`), plus
+`-page-M` when cards overflow one page. Depth maps are darkened by their height against the tallest, so the depth
+sheet's white is the tallest height. The arrow beside the export button has the other ways to export, from plugins,
+and exports a single tag.
+
+Every edit can be undone: cards and layers added, removed, moved or retagged, and every setting. Typing in a field is
+undone a field at a time, and a reload is never undone.
+
+## Projects
+
+Projects save as `.cshproj` files: YAML of a versioned model (`core/.../ProjectFile.kt`) holding the page, spacing,
+custom tags and each card's images with their tags. Images are referenced, not embedded: relative to the project's
+folder when they're inside it, absolute otherwise. Pasted images are written as PNGs to `<project>-images/` beside the
+project on save, and are file-backed (reloadable) from then on. Web images and images from card files are saved there
+too, keeping their address or source path to reload from. An image that's missing when a project opens keeps its
+slot as a blank stand-in, marked Missing, and comes back with Reload once the file is there again. Older projects,
+called `.chproj`, open the same way, from Open, the recent projects or Explorer; saving one asks where, offering it as a
+`.cshproj` beside it.
+
+## Card files
+
+A card exports on its own as a `.cscard` file (Export card… in its menu; with several cards selected, each goes into a
+folder you pick). It's YAML of `core/.../CardFile.kt`: the card's size if forced, and each layer's tag, where its image
+came from (a file path, a web address, or a pasted image's name) and the image itself as base64 PNG, so the card opens
+on any computer. Add `.cscard` files like images, from the + beside Cards, a card's Add layer, or by dropping them: as
+new cards, or, onto a card, as more layers, keeping their tags (made in the project if it hasn't got them). Their images
+are the card file's own; Reload reads them from their sources again, where those are there. Older card files, called
+`.chcard`, open the same way.
+
+## Shortcuts
+
+Every shortcut can be changed in Settings, under Shortcuts: + beside a command records new keys for it, a key's ×
+takes it away, and a changed command has a button that puts its defaults back. Only changed shortcuts are saved (in
+`~/.cardstudio/preferences.properties`). The defaults, with Cmd in place of Ctrl on macOS:
+
+| Shortcut                        | Action                                            |
+|---------------------------------|---------------------------------------------------|
+| Ctrl+N                          | New project                                       |
+| Ctrl+O                          | Open project                                      |
+| Ctrl+S                          | Save                                              |
+| Ctrl+Shift+S                    | Save as                                           |
+| Ctrl+Z                          | Undo                                              |
+| Ctrl+Y, Ctrl+Shift+Z            | Redo                                              |
+| Ctrl+Tab, Ctrl+Alt+Right        | Next tab in the title bar, from anywhere          |
+| Ctrl+Shift+Tab, Ctrl+Alt+Left   | Previous tab (Ctrl+Tab is Ctrl+Tab on macOS too)  |
+| Ctrl+A                          | Select every card                                 |
+| Ctrl+C                          | Copy selected cards                               |
+| Ctrl+X                          | Cut selected cards                                |
+| Ctrl+V                          | Paste copied cards, or images                     |
+| Delete, Backspace               | Remove selected cards                             |
+| Escape                          | Leave a field, then deselect                      |
+| Ctrl+E                          | Export with the export button's first exporter    |
+| M                               | Measure                                           |
+| Ctrl+0, Ctrl+1                  | Fit the page to the view, actual pixels (1:1)     |
+| Ctrl+= or Ctrl+Plus, Ctrl+Minus | Zoom in, zoom out (the number pad's too)          |
+| Page Up/Down, Home, End         | Scroll the panel, list or sheet under the pointer |
+| Middle-drag                     | Scroll or pan whatever is under the pointer       |
+
+## Plugins and microapps
+
+Each tab on the left rail is a microapp: a screen of its own, with its icon and title. The sheet and the settings are
+built in; plugins add more. A plugin is a jar named `<name>.csplugin`, kept in the `plugins` folder beside the exe and
+loaded when the app starts. Building the app replaces the plugins it ships there and keeps any others. Load plugin…
+(in the title bar's menu, or Settings) copies one into that folder and loads it straight away; Settings lists the plugins,
+switches each on or off (an off one stays in the folder, unloaded, and is remembered between runs), removes them and
+opens the folder. Older plugins, called `.chplugin`, still load, unless the same plugin is there as a `.csplugin` too,
+which is then the one loaded.
+
+A plugin builds against `:plugin-api` (`com.isycat.cardstudio.plugin`): it implements `Plugin`, names that class in
+`META-INF/services/com.isycat.cardstudio.plugin.Plugin`, and returns its `MicroApp`s, each a title, an icon and a
+composable screen given a `MicroAppHost` (the project in front's name and card count, and the status bar). While its
+tab is selected, a microapp can take the keys first, and replace the menu's file items, Undo and Redo with its own.
+Each document it has open (`documents`: an id, a name, whether it's unsaved and whether it can be closed) gets a tab in
+the title bar; picking one calls `showDocument`, and its × closes it with `closeDocument` once the app has offered to
+save it (`saveDocument`). A microapp with one document at a time can name it by `documentName` instead, with a dot while
+it `hasUnsavedChanges`, and it gets a tab without a ×. It's loaded in a class loader of its own on top of the app's, so
+it uses the app's Compose, Material 3 and icons (`compileOnly`) and must be built with the same Kotlin and Compose
+versions. The API's version is `PluginApi.VERSION` (4); a plugin built against a newer one than the app's is refused.
+
+A plugin can also add ways to export (`Exporter`): each has a label, an icon and a `buttonPriority`. The highest takes
+the export button, and any less than 1 below it share it, split side by side; the rest go in the menu beside it.
+Settings lists them and can override each priority (only an override is saved). An exporter is given an
+`ExportHost`: each tag's unified sheet and each card's image per tag (with their depth heights), the layout, a
+themed dialog, a progress bar, the status bar and a folder for its own settings. `:example-plugin` is a minimal one,
+built as `example.csplugin` and shipped in `app/build/launch4j/plugins` beside the exe.
+
+## Modules
+
+- `core`: layout engine, units, tags and their detection, image loading (PNG, JPEG, WebP), per-tag PNG export and the
+  project file model. No Compose dependency.
+- `layered-export`: layered `.psd` and `.afphoto` files written from named RGBA layers, for the card editor plugins to
+  bundle (pure JVM, no Compose; Zstandard from `io.airlift:aircompressor`).
+- `kit-model`: the inline icon markup card text is written in (`IconMarkup`, `[psychic]` and `{T}` tokens), which each
+  card plugin configures for its game, and the files cards and their pictures are kept in (`LocalFile`: a `java.io.File`
+  on the desktop). It also reads a plugin's basics (`Basics`, `BasicsStore`): the fonts, symbols and card
+  designs a plugin keeps out of its repository, in one bundle that's downloaded once from the web app's storage and
+  kept in `~/.cardstudio/basics` (or the folder the `CARDSTUDIO_BASICS` variable names). The storage's address is
+  `packsUrl=` in `~/.cardstudio/hosting.properties`, never in a build; without it, a plugin whose bundle isn't there says so
+  in its tab. No Compose.
+- `kit-editor`: what the card editor plugins share (`com.isycat.cardstudio.kit`): the side panel's sections, rows,
+  fields, pickers and sliders, the text field that shows markup as icons (`MarkupTextField`, with its symbol menu and
+  word suggestions), drag to reorder, the preview's zoom and pan, the dialogs, the start prompt, undo and redo
+  (`History`) and the editor's preferences. The cards open (`CardDocument`) are several at once, each with its own file,
+  unsaved state and undo: New, Open, Import, links and dropped card files open a card beside the others (in place of the
+  blank one the editor starts with). A card plugin's generator is a `CardEditorGenerator`, naming its editor's
+  `CardActions`, which gives cardSTUDIO the cards as its `documents`, to show, save and close. Each plugin bundles it like
+  `layered-export`; the app never loads it, since
+  plugin classes are looked up in the app first. What a desktop does its own way (file dialogs, the clipboard, drops,
+  showing a file in its folder) is in `kit.platform`, with the browser's ways beside the desktop's.
+- `generator-api`: what a card generator is (`Generator`, `GeneratorHost`), for every shell: a plugin's microapp in
+  this app (`GeneratorMicroApp` in the kit makes one of a generator), and a tab of the web app, which has the generators
+  compiled in.
+- `kit-dev`: a stand-in for cardSTUDIO (its theme, rail, menu and status bar), for a plugin's `run` task and
+  screenshots.
+- `app`: Compose Desktop UI (`com.isycat.cardstudio`) built on [compose-lib](https://github.com/isycat/compose-lib).
+- `plugin-api`: what a plugin is (`Plugin`, `MicroApp`, `MicroAppHost`, `Exporter`, `ExportHost`), for plugins to
+  build against.
+- `example-plugin`: the example plugin, shipped as `plugins/example.csplugin`.
+- `eufymake-export-plugin`: the eufyMake export plugin, shipped as `plugins/eufymake-export.csplugin`. It writes an
+  eufyMake Studio project (`.empf`) for the E1 with each tag a whole-page layer, bottom first, and opens it. Its
+  settings (material, quality, print order, where the page goes on the bed and how it's turned, each tag's ink, gloss
+  or colour for the depth map) start at plastic, high quality, sequential, landscape (turned anticlockwise) from the
+  bed's bottom-right corner and gloss; they're saved in `~/.cardstudio/plugins/com.isycat.cardstudio.eufymake` only
+  once changed. Built on
+  [eufymake-lib](https://github.com/isycat/eufymake-lib), bundled inside the plugin.
+- `compose-lib`: git submodule, consumed as a composite build. Clone with `git clone --recurse-submodules`, or run
+  `git submodule update --init` after cloning.
+- `eufymake-lib`: git submodule of eufymake-lib's own repository, consumed as a composite build too. It's
+  always built at the commit this repository pins.
+- `build-logic`: the Gradle setup the card plugins share, a build of its own that each plugin includes from its
+  settings (cardSTUDIO's build doesn't use it). `com.isycat.cardstudio.card-plugin-settings` is for a plugin's
+  settings: the repositories, and this repository as an included build (from `-PcardStudioDir`, `../card-studio` by
+  default). `com.isycat.cardstudio.lint` is for its root: ktlint and detekt for every module, with the plugin's own
+  `config/detekt/detekt.yml`. `com.isycat.cardstudio.card-plugin-multiplatform` is for its `:plugin` module, built
+  for the desktop and the browser: the kit, the plugin API, the `.csplugin`, the tests and the `screenshots` and `run`
+  tasks, with `cardPlugin { name; devMain }` naming the file and the class `run` starts. `com.isycat.cardstudio.basics`
+  is for its `:model` module, whose `basics.txt` names the plugin's bundle: `unpackBasics` writes the bundle's files into
+  the plugin's git-ignored `basics/` to edit, `packBasics` makes a new bundle of them, and `check` fails when one of
+  them, or any font, is in the repository. Its Kotlin, Compose, ktlint and detekt versions are the root build's, kept in step by hand.
+
+The kit (`kit-model`, `kit-editor`), `generator-api` and compose-lib are Kotlin Multiplatform, built for the desktop
+(`jvm`) and, in the web app's build, the browser (`wasmJs`); so are the card plugins built on them. The web app
+(card-studio-web) builds them for the browser from these same sources (see Building and testing).
+
+Settings (page, spacing, last folders, recent projects, plugin switches, changed shortcuts) and `crash.log` live in
+`~/.cardstudio`.
+
+## Publishing
+
+The modules the card plugins and the web app build with (`kit-model`, `kit-editor`, `generator-api`, `plugin-api`,
+`layered-export`, `studio-shell`, `kit-dev`) and each plugin's `model`, `render` and `plugin` can be published to
+repo.isycat.com, which has a public area and a private one. A plugin's `.csplugin` goes with it, as
+`<group>:csplugin`. The token is read from `ISYCAT_REPO_MASTER_TOKEN`.
+
+```
+gradlew publishAllPublicationsToIsycatPrivateRepository -Pbrowser   # the private area
+gradlew publishAllPublicationsToIsycatRepository -Pbrowser          # the public area
+gradlew publishToMavenLocal -Pbrowser                               # this computer only, to try it
+```
+
+`-Pbrowser` adds the browser targets. Publish compose-lib first, then cardSTUDIO, then the plugins, each from a fresh
+clone, so that no file left by an older build is in an artifact. No artifact has a plugin's fonts, symbols or card
+designs: those are in its bundle (`BasicsStore`).
+
+## Building and testing
+
+Builds run on a warm Gradle daemon, so a small change rebuilds in seconds rather than minutes: never pass
+`--no-daemon`, or every run starts cold. The daemon quits by itself after 30 idle minutes.
+
+```
+gradlew.bat :app:createExe        # the exe (app/build/launch4j/card-studio.exe): while working
+gradlew.bat unitTest              # every module's unit tests: while working
+gradlew.bat lint                  # ktlint and detekt: before a push
+gradlew.bat :app:integrationTest  # the tests that load the shipped plugins: before a push
+gradlew.bat ktlintFormat          # fix formatting
+gradlew.bat :app:screenshots      # render every screen to app/build/screenshots: only for UI changes, to review them
+gradlew.bat :app:zoomBenchmark    # time zooming a full sheet, into app/build/benchmark: only when asked for
+gradlew.bat :app:run              # run the app
+gradlew.bat :app:packageMsi       # Windows installer
+```
+
+The browser target is only in the web app's build, or with `-Pbrowser`. card-studio-web builds cardSTUDIO and the card plugins as included
+builds, and only there do the kit, `generator-api`, `layered-export` and the plugins get their browser (`wasmJs`)
+target. A build of cardSTUDIO or a plugin on its own is a desktop build with no browser target, so `check` never sets
+up Node, npm or Yarn. There are no browser tests: the shared code is tested on the JVM. Work on browser-only code by
+opening card-studio-web in the IDE. Browser-only code (src/wasmJsMain) is compiled and ktlint-checked by the web app's
+build (`gradlew.bat check` in card-studio-web); detekt checks it here too.
+
+A build that another build includes (cardSTUDIO, compose-lib, eufymake-lib and build-logic, when built from a plugin or
+card-studio-web) writes to `build/included-by/<including build's folder>-<path hash>/`, so builds that run at the same
+time never overwrite each other's files. A build run from its own folder still writes to `build/`.
+
+Full-resolution A4 sheets are about 500 MB in memory while rendering, so run, MSI and exe all use a 4 GB heap cap.
+
+The app keeps its settings, recent projects and logs in `%USERPROFILE%\.cardstudio`, or in the folder the
+`cardstudio.configDir` system property names; the tests set it to a fresh folder. An instance started only to check
+something (by hand or from a script) is given its own folder under `build\` the same way, so it never changes the
+user's settings: the exe takes JVM options from `JAVA_TOOL_OPTIONS`, set for that process only, for example
+`JAVA_TOOL_OPTIONS=-Dcardstudio.configDir=<repo>\build\check-config\1`.
