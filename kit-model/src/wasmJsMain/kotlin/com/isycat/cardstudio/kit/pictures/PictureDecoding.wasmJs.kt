@@ -52,6 +52,10 @@ private const val HEAD = 4096
 
 private fun skiaDecoded(file: PictureFile, stored: Boolean): Image? = if (stored) storedPixelsOf(file.bytes) else rasterOf(file.bytes)
 
+/** What the worker answers for a picture: its size and pixels, its reduced copies, or the problem. */
+private typealias WorkerAnswer =
+    (width: Int, height: Int, pixels: JsAny?, reduced: JsArray<ArrayBuffer>?, problem: String?) -> Unit
+
 /**
  * Decodes pictures on a worker thread with the browser's own decoder, reading the pixels back through WebGL so nothing
  * premultiplies or colour-manages them on the way, and premultiplying them the way Skia's decoder for the format does.
@@ -70,7 +74,7 @@ private object WorkerDecoder {
     private val waiting = ArrayList<Request>()
     private var worker: JsAny? = null
     private var nextId = 0
-    private val answers = HashMap<Int, (width: Int, height: Int, pixels: JsAny?, reduced: JsArray<ArrayBuffer>?, problem: String?) -> Unit>()
+    private val answers = HashMap<Int, WorkerAnswer>()
 
     fun decode(file: PictureFile, format: LosslessFormat, stored: Boolean, done: (Image?) -> Unit) {
         when (state) {
