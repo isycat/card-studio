@@ -1,3 +1,5 @@
+import com.isycat.cardstudio.gradle.fromPackages
+import com.isycat.cardstudio.gradle.isycatPackages
 import org.jetbrains.kotlin.gradle.targets.wasm.binaryen.BinaryenEnvSpec
 import org.jetbrains.kotlin.gradle.targets.wasm.binaryen.BinaryenPlugin
 import org.jetbrains.kotlin.gradle.targets.wasm.nodejs.WasmNodeJsEnvSpec
@@ -8,7 +10,8 @@ import org.jetbrains.kotlin.gradle.targets.wasm.yarn.WasmYarnRootEnvSpec
 // A card plugin's settings: where its Gradle plugins and libraries come from, and cardSTUDIO as an included build, so
 // the plugin compiles against the plugin API, the kit and compose-lib of the app it will be loaded into, with no
 // publishing step. cardSTUDIO is checked out beside the plugin (../card-studio) unless `-PcardStudioDir=<path>` says
-// where; the plugin's settings include this build from the same place.
+// where; the plugin's settings include this build from the same place. With `fromPackages=true` it's the published
+// packages instead (isycatPackages), and no checkout is needed.
 
 pluginManagement {
     repositories {
@@ -27,30 +30,33 @@ dependencyResolutionManagement {
         mavenCentral()
         maven("https://maven.pkg.jetbrains.space/public/p/compose/dev")
         maven("https://jogamp.org/deployment/maven")
+        isycatPackages(providers)
     }
 }
 
 val cardStudioDir = providers.gradleProperty("cardStudioDir").getOrElse("../card-studio")
 
-// compose-lib, cardSTUDIO's submodule, is included here before cardSTUDIO (which includes it too, and then shares this
-// one): Kotlin's browser build only finds the builds a library comes from one level down, not in a build nested in another.
-includeBuild("$cardStudioDir/compose-lib") {
-    dependencySubstitution {
-        substitute(module("com.isycat.compose:compose-lib")).using(project(":"))
+if (!providers.fromPackages()) {
+    // compose-lib, cardSTUDIO's submodule, is included here before cardSTUDIO (which includes it too, and then shares this
+    // one): Kotlin's browser build only finds the builds a library comes from one level down, not in a build nested in another.
+    includeBuild("$cardStudioDir/compose-lib") {
+        dependencySubstitution {
+            substitute(module("com.isycat.compose:compose-lib")).using(project(":"))
+        }
     }
-}
 
-includeBuild(cardStudioDir) {
-    // Named for itself, not for its folder, which can be anything (and must not clash with this build-logic's).
-    name = "card-studio"
-    dependencySubstitution {
-        substitute(module("com.isycat.cardstudio:plugin-api")).using(project(":plugin-api"))
-        substitute(module("com.isycat.cardstudio:layered-export")).using(project(":layered-export"))
-        substitute(module("com.isycat.cardstudio:kit-model")).using(project(":kit-model"))
-        substitute(module("com.isycat.cardstudio:kit-editor")).using(project(":kit-editor"))
-        substitute(module("com.isycat.cardstudio:generator-api")).using(project(":generator-api"))
-        substitute(module("com.isycat.cardstudio:kit-dev")).using(project(":kit-dev"))
-        substitute(module("com.isycat.cardstudio:studio-shell")).using(project(":studio-shell"))
+    includeBuild(cardStudioDir) {
+        // Named for itself, not for its folder, which can be anything (and must not clash with this build-logic's).
+        name = "card-studio"
+        dependencySubstitution {
+            substitute(module("com.isycat.cardstudio:plugin-api")).using(project(":plugin-api"))
+            substitute(module("com.isycat.cardstudio:layered-export")).using(project(":layered-export"))
+            substitute(module("com.isycat.cardstudio:kit-model")).using(project(":kit-model"))
+            substitute(module("com.isycat.cardstudio:kit-editor")).using(project(":kit-editor"))
+            substitute(module("com.isycat.cardstudio:generator-api")).using(project(":generator-api"))
+            substitute(module("com.isycat.cardstudio:kit-dev")).using(project(":kit-dev"))
+            substitute(module("com.isycat.cardstudio:studio-shell")).using(project(":studio-shell"))
+        }
     }
 }
 

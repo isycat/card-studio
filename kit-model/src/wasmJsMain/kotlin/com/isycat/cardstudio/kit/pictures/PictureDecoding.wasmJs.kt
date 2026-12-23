@@ -79,9 +79,8 @@ private object WorkerDecoder {
 
     private fun settle(next: State, why: String) {
         state = next
-        println(
-            if (next == State.WORKER) "cardSTUDIO pictures: decoded on a worker thread ($why)" else "cardSTUDIO pictures: decoded by Skia on the UI thread ($why)",
-        )
+        val where = if (next == State.WORKER) "on a worker thread" else "by Skia on the UI thread"
+        println("cardSTUDIO pictures: decoded $where ($why)")
         val queued = waiting.toList()
         waiting.clear()
         // Each in a task of its own: the browser copies a file to hand it to the worker.
@@ -102,7 +101,9 @@ private object WorkerDecoder {
             viaWorker(file, format, stored, false) { image ->
                 val expected = skiaDecoded(file, stored)
                 val matches = image != null && expected != null && pixelsOf(image).contentEquals(pixelsOf(expected))
-                if (!matches && problem == null) problem = "${format.name.lowercase()}${if (stored) " as stored" else ""} differs from Skia's"
+                if (!matches && problem == null) {
+                    problem = "${format.name.lowercase()}${if (stored) " as stored" else ""} differs from Skia's"
+                }
                 image?.close()
                 expected?.close()
                 if (--left == 0) problem?.let { settle(State.SKIA, it) } ?: settle(State.WORKER, "matches Skia's pixels")
@@ -164,7 +165,9 @@ private object WorkerDecoder {
             "EGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYAEGYA" +
             "EGYAEGYAEGYAEPYDmfMMBDcR4bsAAAAASUVORK5CYII="
 
-    private const val REFERENCE_WEBP = "UklGRkQAAABXRUJQVlA4TDcAAAAv/8A/ELkKRPQ/dhEF73+ATNpm/k1Xws7M/xxMQNb0fuQ///nPf/7zn//85z//+c9//vOf/xoGAA=="
+    private const val REFERENCE_WEBP =
+        "UklGRkQAAABXRUJQVlA4TDcAAAAv/8A/ELkKRPQ/dhEF73+ATNpm/k1Xws7M/xxMQNb0fuQ///nPf/7zn//85z//+c9//vOf/xoG" +
+            "AA=="
 
     /**
      * The worker: decodes a picture with createImageBitmap, unpremultiplied and without colour conversion, reads its
@@ -242,12 +245,10 @@ private object Arrivals {
 // After the next frame is drawn, in a task of its own, so what a picture's arrival sets off isn't added to that frame's.
 private fun onNextFrame(run: () -> Unit): Unit = js("{ requestAnimationFrame(() => setTimeout(run)); }")
 
-private fun startWorker(script: String): JsAny =
-    js("new Worker(URL.createObjectURL(new Blob([script], { type: 'text/javascript' })))")
+private fun startWorker(script: String): JsAny = js("new Worker(URL.createObjectURL(new Blob([script], { type: 'text/javascript' })))")
 
 // What the worker is asked to decode: [bytes] (a JS Int8Array) of the media [type], premultiplied as [premultiplied] says.
-private fun decodeRequest(id: Int, bytes: JsAny, type: String, premultiplied: String): JsAny =
-    js("({ id, bytes, type, premultiplied })")
+private fun decodeRequest(id: Int, bytes: JsAny, type: String, premultiplied: String): JsAny = js("({ id, bytes, type, premultiplied })")
 
 // Sends [request] to [worker], and has its answer handed to [answered] (pixels null, and the problem, when it failed).
 private fun postDecode(

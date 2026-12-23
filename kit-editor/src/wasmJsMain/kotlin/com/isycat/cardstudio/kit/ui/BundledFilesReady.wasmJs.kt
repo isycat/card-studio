@@ -4,7 +4,7 @@ import androidx.compose.runtime.Composable
 import com.isycat.cardstudio.kit.platform.SiteFiles
 
 @Composable
-actual fun WhenBundledFilesReady(prefix: String, parse: suspend () -> Unit, content: @Composable () -> Unit) =
+actual fun WhenBundledFilesReady(prefix: String, parse: suspend () -> Unit, content: @Composable () -> Unit) {
     WhenLoaded(
         "the card designs",
         prefix,
@@ -16,6 +16,7 @@ actual fun WhenBundledFilesReady(prefix: String, parse: suspend () -> Unit, cont
         },
         content,
     )
+}
 
 // The prefixes whose files have been fetched and parsed.
 private val parsed = mutableSetOf<String>()

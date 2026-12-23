@@ -239,6 +239,9 @@ gradlew publishAllPublicationsToIsycatRepository -Pbrowser          # the public
 gradlew publishToMavenLocal -Pbrowser                               # this computer only, to try it
 ```
 
+The shared Gradle setup (`build-logic`) is a build of its own, published the same way with `-p build-logic`:
+`gradlew -p build-logic publishAllPublicationsToIsycatPrivateRepository`. The web app needs it.
+
 `-Pbrowser` adds the browser targets. Publish compose-lib first, then cardSTUDIO, then the plugins, each from a fresh
 clone, so that no file left by an older build is in an artifact. No artifact has a plugin's fonts, symbols or card
 designs: those are in its bundle (`BasicsStore`).

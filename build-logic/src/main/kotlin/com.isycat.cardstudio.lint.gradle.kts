@@ -1,3 +1,4 @@
+import com.isycat.cardstudio.gradle.isycatPackages
 import io.gitlab.arturbosch.detekt.extensions.DetektExtension
 import io.gitlab.arturbosch.detekt.getSupportedKotlinVersion
 import org.jlleitschuh.gradle.ktlint.KtlintExtension
@@ -14,6 +15,7 @@ allprojects {
         mavenCentral()
         maven("https://maven.pkg.jetbrains.space/public/p/compose/dev")
         maven("https://jogamp.org/deployment/maven")
+        isycatPackages(providers)
     }
 }
 

@@ -40,4 +40,5 @@ private fun bytesOf(array: Int8Array): ByteArray = withScopedMemoryAllocator { m
     ByteArray(array.length) { (at + it).loadByte() }
 }
 
-private fun copyIntoMemory(memory: JsAny, array: Int8Array, at: Int): Unit = js("{ new Int8Array(memory.buffer, at, array.length).set(array); }")
+private fun copyIntoMemory(memory: JsAny, array: Int8Array, at: Int): Unit =
+    js("{ new Int8Array(memory.buffer, at, array.length).set(array); }")

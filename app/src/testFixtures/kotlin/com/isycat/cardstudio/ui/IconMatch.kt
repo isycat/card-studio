@@ -12,7 +12,7 @@ import kotlin.math.floor
  * 1 is the same shape; cardSTUDIO's icon and the sheet's grid score far apart.
  */
 object IconMatch {
-    /** cardSTUDIO's icon as the exe and the splash carry it (app/icons/app-icon-128.png). */
+    /** cardSTUDIO's icon as the exe and the splash carry it (studio-shell's app-icon-128.png). */
     val cardStudio: BufferedImage by lazy {
         checkNotNull(IconMatch::class.java.getResourceAsStream("/app-icon-128.png")) { "app-icon-128.png is not on the classpath" }
             .use(ImageIO::read)

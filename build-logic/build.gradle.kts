@@ -17,3 +17,7 @@ dependencies {
     // For MergeJars, which copies the libraries' compressed entries into the .csplugin as they are, and PackBasics (tar).
     implementation("org.apache.commons:commons-compress:1.27.1")
 }
+
+// Published too, for a build without cardSTUDIO beside it (card-studio-web): `gradlew -p build-logic publish…`.
+group = "com.isycat.cardstudio"
+apply(from = "src/main/kotlin/com.isycat.cardstudio.publish.gradle.kts")

@@ -10,7 +10,7 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
 /**
- * cardSTUDIO's icon (app/icons/app-icon-128.png, the exe's icon) as a vector, in the picture's pixels: a card
+ * cardSTUDIO's icon (studio-shell's app-icon-128.png, the exe's icon) as a vector, in the picture's pixels: a card
  * with a layers mark in front of a second card. The editor host draws it in the title bar, on every window and in the
  * taskbar. Its square is the picture's less [STUDIO_ICON_MARGIN] units on each side (coordinates are the picture's less
  * that margin), so the glyph fills it as other icons fill theirs.
