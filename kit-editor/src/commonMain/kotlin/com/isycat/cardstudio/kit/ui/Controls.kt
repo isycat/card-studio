@@ -160,7 +160,7 @@ fun SettingRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        content()
+        LaidOutAloneOutOfSight { content() }
     }
 }
 

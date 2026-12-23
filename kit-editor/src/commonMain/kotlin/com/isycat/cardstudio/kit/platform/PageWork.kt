@@ -46,6 +46,9 @@ object PageWork {
         }
     }
 
+    /** Whether the work under way is [inBackground]. */
+    val isInBackground: Boolean get() = background.value
+
     /** Runs [block] with the work under way giving way to the user: it waits at each pause while the page is in use. */
     suspend fun <T> inBackground(block: suspend () -> T): T {
         background.value = true

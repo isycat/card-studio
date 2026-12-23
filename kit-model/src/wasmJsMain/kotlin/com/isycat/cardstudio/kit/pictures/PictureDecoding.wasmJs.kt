@@ -7,11 +7,14 @@ import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorSpace
 import org.jetbrains.skia.ColorType
+import org.jetbrains.skia.Data
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.ImageInfo
+import org.jetbrains.skia.Pixmap
 import org.jetbrains.skia.webext.installPixelsFromArrayBuffer
 import org.jetbrains.skiko.ExperimentalSkikoApi
 import org.khronos.webgl.ArrayBuffer
+import org.khronos.webgl.Int8Array
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
@@ -19,6 +22,9 @@ import kotlin.io.encoding.Base64
 
 /** Told true as the worker thread is given a picture to decode, and false once it's done. */
 var onDecoding: (began: Boolean) -> Unit = {}
+
+/** Run between the pieces a large picture's pixels are copied in, for the page to pause there. */
+var betweenPieces: suspend () -> Unit = {}
 
 actual fun decodePicture(file: PictureFile, stored: Boolean, done: (Image?) -> Unit) {
     // The format is told from the file's first chunks. Where they run past HEAD, as a long comment might, Skia decodes it.
@@ -34,9 +40,50 @@ actual fun decodePicture(file: PictureFile, stored: Boolean, done: (Image?) -> U
     }
 }
 
-actual suspend fun pictureOf(info: ImageInfo, pixels: ByteArray): Image = pictureOf(info, jsBytesOf(pixels).buffer)
+actual suspend fun pictureOf(info: ImageInfo, pixels: ByteArray): Image {
+    val whole = Int8Array(pixels.size)
+    for (from in pixels.indices step PIECE_BYTES) {
+        if (from > 0) betweenPieces()
+        whole.set(jsBytesOf(pixels, from, minOf(PIECE_BYTES, pixels.size - from)), from)
+    }
+    if (pixels.size > PIECE_BYTES) betweenPieces()
+    return pictureOf(info, listOf(whole.buffer))
+}
 
-private suspend fun pictureOf(info: ImageInfo, pixels: ArrayBuffer): Image {
+// How many of Kotlin's bytes are copied into JavaScript at once: each is a step of a loop.
+private const val PIECE_BYTES = 1_000_000
+
+// The rows of a picture [width] across that are copied at once.
+private fun rowsAPiece(width: Int): Int = maxOf(1, PIECE_PIXELS / width)
+
+// [pieces] are the picture's rows, [rowsAPiece] at a time.
+private suspend fun pictureOf(info: ImageInfo, pieces: List<ArrayBuffer>): Image {
+    if (pieces.size == 1) return pieceOf(info, pieces[0])
+    // Not a Bitmap's memory: that's filled with zeros first, all at once.
+    val whole = Data.makeUninitialized(info.computeMinByteSize())
+    val target = Pixmap.make(info, whole, info.minRowBytes)
+    try {
+        val rows = rowsAPiece(info.width)
+        pieces.forEachIndexed { i, buffer ->
+            betweenPieces()
+            val top = i * rows
+            val piece = pieceOf(info.withWidthHeight(info.width, minOf(rows, info.height - top)), buffer)
+            try {
+                check(piece.readPixels(target, 0, -top, false)) { "Skia took no pixels" }
+            } finally {
+                piece.close()
+            }
+        }
+        betweenPieces()
+        return Image.makeRaster(info, whole, info.minRowBytes)
+    } finally {
+        target.close()
+        whole.close()
+    }
+}
+
+// [pixels] as a picture, copied in one block.
+private suspend fun pieceOf(info: ImageInfo, pixels: ArrayBuffer): Image {
     val bitmap = Bitmap()
     try {
         check(bitmap.installPixelsFromArrayBuffer(info, pixels, info.minRowBytes)) { "Skia took no pixels" }
@@ -46,6 +93,9 @@ private suspend fun pictureOf(info: ImageInfo, pixels: ArrayBuffer): Image {
         bitmap.close()
     }
 }
+
+// How many pixels go from JavaScript into Skia at once: 6 MB, which go in one block.
+private const val PIECE_PIXELS = 750_000
 
 // How much of a file is looked at to tell its format.
 private const val HEAD = 4096
@@ -152,7 +202,24 @@ private object WorkerDecoder {
     }
 
     private suspend fun premultiplied(width: Int, height: Int, pixels: ArrayBuffer): Image =
-        pictureOf(ImageInfo(width, height, ColorType.RGBA_8888, ColorAlphaType.PREMUL, ColorSpace.sRGB), pixels)
+        pictureOf(ImageInfo(width, height, ColorType.RGBA_8888, ColorAlphaType.PREMUL, ColorSpace.sRGB), piecesOf(pixels, width, height))
+
+    // [pixels] as [pictureOf] takes them: each piece is copied out as it's asked for, not all of them at once.
+    private fun piecesOf(pixels: ArrayBuffer, width: Int, height: Int): List<ArrayBuffer> {
+        val row = width * BYTES_A_PIXEL
+        val rows = rowsAPiece(width)
+        return if (rows >= height) {
+            listOf(pixels)
+        } else {
+            object : AbstractList<ArrayBuffer>() {
+                override val size = (height + rows - 1) / rows
+
+                override fun get(index: Int) = pixels.slice(index * rows * row, minOf(height, (index + 1) * rows) * row)
+            }
+        }
+    }
+
+    private const val BYTES_A_PIXEL = 4
 
     // [image]'s pixels as premultiplied RGBA, to compare.
     private fun pixelsOf(image: Image): ByteArray {

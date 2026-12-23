@@ -7,6 +7,7 @@ import com.isycat.cardstudio.kit.io.Basics
 import com.isycat.cardstudio.kit.io.BundledFiles
 import com.isycat.cardstudio.kit.io.Tar
 import com.isycat.cardstudio.kit.pictures.PictureFile
+import com.isycat.cardstudio.kit.pictures.betweenPieces
 import com.isycat.cardstudio.kit.pictures.onDecoding
 import com.isycat.compose.web.bytesOf
 import kotlinx.coroutines.CoroutineScope
@@ -34,6 +35,7 @@ object SiteFiles {
 
     init {
         onDecoding = { began -> if (began) PageWork.begin() else PageWork.end() }
+        betweenPieces = ::pause
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

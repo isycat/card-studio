@@ -24,11 +24,12 @@ actual class PictureFile private constructor(private var copied: ByteArray?, pri
     internal val js: Int8Array get() = fetched ?: jsBytesOf(copied!!).also { fetched = it }
 }
 
-// [bytes] copied into a new JS Int8Array: all at once out of the module's memory, not one call a byte.
-internal fun jsBytesOf(bytes: ByteArray): Int8Array = withScopedMemoryAllocator { memory ->
-    val at = memory.allocate(bytes.size.coerceAtLeast(1))
-    bytes.forEachIndexed { i, b -> (at + i).storeByte(b) }
-    copyOutOfMemory(wasmMemory, at.address.toInt(), bytes.size)
+// [size] of [bytes] from [from] on, copied into a new JS Int8Array: all at once out of the module's memory, not one call a
+// byte.
+internal fun jsBytesOf(bytes: ByteArray, from: Int = 0, size: Int = bytes.size): Int8Array = withScopedMemoryAllocator { memory ->
+    val at = memory.allocate(size.coerceAtLeast(1))
+    for (i in 0 until size) (at + i).storeByte(bytes[from + i])
+    copyOutOfMemory(wasmMemory, at.address.toInt(), size)
 }
 
 private fun copyOutOfMemory(memory: JsAny, at: Int, size: Int): Int8Array = js("new Int8Array(memory.buffer, at, size).slice()")
