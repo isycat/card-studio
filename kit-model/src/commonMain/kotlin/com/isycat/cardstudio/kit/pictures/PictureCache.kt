@@ -48,13 +48,13 @@ class PictureCache(private val limit: Long = DEFAULT_LIMIT) {
 
     /** [image] kept under [key], as the newest. */
     fun put(key: String, image: Image?): Image? = locked(this) {
-        entries.remove(key)?.let { bytes -= it.bytes }
+        entries.remove(key)?.let { if (it.image !== image) dropped(it) else bytes -= it.bytes }
         val entry = Entry(image, image?.let { it.width.toLong() * it.height * BYTES_PER_PIXEL } ?: 0L)
         entries[key] = entry
         bytes += entry.bytes
         while (bytes > limit && entries.size > 1) {
             val oldest = entries.keys.first()
-            entries.remove(oldest)?.let { bytes -= it.bytes }
+            entries.remove(oldest)?.let(::dropped)
         }
         image
     }
@@ -66,11 +66,17 @@ class PictureCache(private val limit: Long = DEFAULT_LIMIT) {
     }
 
     fun remove(key: String) {
-        locked(this) { entries.remove(key)?.let { bytes -= it.bytes } }
+        locked(this) { entries.remove(key)?.let(::dropped) }
+    }
+
+    private fun dropped(entry: Entry) {
+        bytes -= entry.bytes
+        entry.image?.let(ReducedPictures::forget)
     }
 
     fun clear() {
         locked(this) {
+            entries.values.forEach { entry -> entry.image?.let(ReducedPictures::forget) }
             entries.clear()
             bytes = 0L
         }

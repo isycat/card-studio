@@ -70,7 +70,7 @@ private object WorkerDecoder {
     private val waiting = ArrayList<Request>()
     private var worker: JsAny? = null
     private var nextId = 0
-    private val answers = HashMap<Int, (width: Int, height: Int, pixels: JsAny?, problem: String?) -> Unit>()
+    private val answers = HashMap<Int, (width: Int, height: Int, pixels: JsAny?, reduced: JsArray<ArrayBuffer>?, problem: String?) -> Unit>()
 
     fun decode(file: PictureFile, format: LosslessFormat, stored: Boolean, done: (Image?) -> Unit) {
         when (state) {
@@ -120,29 +120,35 @@ private object WorkerDecoder {
 
     private fun viaWorker(file: PictureFile, format: LosslessFormat, stored: Boolean, fallBack: Boolean = true, done: (Image?) -> Unit) {
         val id = nextId++
-        answers[id] = { width, height, pixels, problem ->
+        answers[id] = { width, height, pixels, reduced, problem ->
             if (pixels == null) {
                 // The browser couldn't (a picture larger than WebGL takes): Skia can.
                 if (fallBack) println("cardSTUDIO pictures: one decoded by Skia ($problem)")
                 done(if (fallBack) skiaDecoded(file, stored) else null)
             } else if (fallBack) {
-                Arrivals.next { installed(width, height, pixels.unsafeCast<ArrayBuffer>(), done) }
+                Arrivals.next { installed(width, height, pixels.unsafeCast<ArrayBuffer>(), reduced, done) }
             } else {
-                installed(width, height, pixels.unsafeCast<ArrayBuffer>(), done)
+                installed(width, height, pixels.unsafeCast<ArrayBuffer>(), null, done)
             }
         }
         val request = decodeRequest(id, file.js, format.type, if (stored) "" else format.premultiply)
-        postDecode(worker!!, request) { answerId, width, height, pixels, problem ->
-            answers.remove(answerId)?.invoke(width, height, pixels, problem)
+        postDecode(worker!!, request) { answerId, width, height, pixels, reduced, problem ->
+            answers.remove(answerId)?.invoke(width, height, pixels, reduced, problem)
         }
     }
 
     // The worker's premultiplied RGBA pixels as a Skia picture: one copy into Skia's memory, which the picture keeps.
-    private fun installed(width: Int, height: Int, pixels: ArrayBuffer, done: (Image?) -> Unit) {
+    private fun installed(width: Int, height: Int, pixels: ArrayBuffer, reduced: JsArray<ArrayBuffer>?, done: (Image?) -> Unit) {
         suspend {
-            pictureOf(ImageInfo(width, height, ColorType.RGBA_8888, ColorAlphaType.PREMUL, ColorSpace.sRGB), pixels)
+            val image = premultiplied(width, height, pixels)
+            val copies = List(reduced?.length ?: 0) { i -> premultiplied(width shr (i + 1), height shr (i + 1), reduced!![i]!!) }
+            ReducedPictures.keep(image, copies)
+            image
         }.startCoroutine(Continuation(EmptyCoroutineContext) { done(it.getOrNull()) })
     }
+
+    private suspend fun premultiplied(width: Int, height: Int, pixels: ArrayBuffer): Image =
+        pictureOf(ImageInfo(width, height, ColorType.RGBA_8888, ColorAlphaType.PREMUL, ColorSpace.sRGB), pixels)
 
     // [image]'s pixels as premultiplied RGBA, to compare.
     private fun pixelsOf(image: Image): ByteArray {
@@ -190,6 +196,23 @@ function premultiply(p, how) {
     for (let c = i; c < i + 3; c++) p[c] = how === 'webp' ? (p[c] * a * 32897) >>> 23 : ((p[c] * a + 127) / 255) | 0;
   }
 }
+// The picture at half its size, each pixel the average of four, as a mipmap's next level.
+function halved(p, width, height) {
+  const w = width >> 1, h = height >> 1, row = width * 4, out = new Uint8Array(w * h * 4);
+  for (let y = 0, o = 0; y < h; y++) {
+    for (let i = y * 2 * row, end = i + w * 8; i < end; i += 8) {
+      for (let c = i; c < i + 4; c++) out[o++] = (p[c] + p[c + 4] + p[c + row] + p[c + row + 4] + 2) >> 2;
+    }
+  }
+  return out;
+}
+function reducedOf(pixels, width, height) {
+  const reduced = [];
+  for (let p = pixels, w = width, h = height; w * h > 1000000 && w % 2 === 0 && h % 2 === 0; w >>= 1, h >>= 1) {
+    reduced.push((p = halved(p, w, h)).buffer);
+  }
+  return reduced;
+}
 onmessage = async (event) => {
   const { id, bytes, type, premultiplied } = event.data;
   try {
@@ -216,7 +239,8 @@ onmessage = async (event) => {
     const error = gl.getError();
     if (error !== gl.NO_ERROR) throw new Error('WebGL error ' + error);
     if (premultiplied) premultiply(pixels, premultiplied);
-    postMessage({ id, width, height, pixels: pixels.buffer }, [pixels.buffer]);
+    const reduced = reducedOf(pixels, width, height);
+    postMessage({ id, width, height, pixels: pixels.buffer, reduced }, [pixels.buffer, ...reduced]);
   } catch (e) {
     postMessage({ id, problem: String(e && e.message || e) });
   }
@@ -261,10 +285,11 @@ private fun decodeRequest(id: Int, bytes: JsAny, type: String, premultiplied: St
 private fun postDecode(
     worker: JsAny,
     request: JsAny,
-    answered: (id: Int, width: Int, height: Int, pixels: JsAny?, problem: String?) -> Unit,
+    answered: (id: Int, width: Int, height: Int, pixels: JsAny?, reduced: JsArray<ArrayBuffer>?, problem: String?) -> Unit,
 ): Unit = js(
     """{
-        if (!worker.__answered) worker.onmessage = (e) => worker.__answered(e.data.id, e.data.width | 0, e.data.height | 0, e.data.pixels || null, e.data.problem || null);
+        if (!worker.__answered) worker.onmessage = (e) => worker.__answered(e.data.id, e.data.width | 0, e.data.height | 0, e.data.pixels || null,
+            e.data.reduced || null, e.data.problem || null);
         worker.__answered = answered;
         worker.postMessage(request);
     }""",
