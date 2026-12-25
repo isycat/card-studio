@@ -6,7 +6,8 @@ import org.jetbrains.kotlin.gradle.targets.wasm.yarn.WasmYarnPlugin
 import org.jetbrains.kotlin.gradle.targets.wasm.yarn.WasmYarnRootEnvSpec
 
 // Root project for cardSTUDIO: :app (the application), :core (layout and export), :plugin-api (what plugins build against)
-// and :example-plugin (the plugin shipped with the app). compose-lib is a composite build.
+// and :example-plugin (the plugin shipped with the app). compose-lib comes from repo.isycat.com, in the
+// version the editor host brings (gradle/host.gradle.kts).
 
 // Plugin versions are declared here, once, so :app and :core share a single Kotlin Gradle plugin. The card plugins build
 // on the same Kotlin, Compose, ktlint and detekt: build-logic/build.gradle.kts names them again and must stay in step.
@@ -15,7 +16,7 @@ plugins {
     kotlin("multiplatform") version "2.4.21" apply false
     kotlin("plugin.compose") version "2.4.21" apply false
     kotlin("plugin.serialization") version "2.4.21" apply false
-    id("org.jetbrains.compose") version "1.12.2" apply false
+    id("org.jetbrains.compose") version "1.13.0" apply false
     id("edu.sc.seis.launch4j") version "3.0.6" apply false
     id("org.jlleitschuh.gradle.ktlint") version "14.2.0" apply false
     id("io.gitlab.arturbosch.detekt") version "1.23.8" apply false
@@ -34,6 +35,9 @@ allprojects {
         maven("https://repo.isycat.com") { content { includeGroupAndSubgroups("com.isycat") } }
     }
 }
+
+// After the repositories above, which it reads the host's packages from.
+apply(from = "gradle/host.gradle.kts")
 
 // Kotlin's browser build (the kit's modules) fetches Node.js, Yarn, Binaryen and the packages webpack needs the first
 // time it runs: into this build's folder (build/tools), not the machine's Gradle home or Yarn's own cache, as the card
@@ -70,7 +74,7 @@ val detektSources =
     listOf("commonMain", "jvmMain", "wasmJsMain", "commonTest", "jvmTest", "testFixtures", "integrationTest", "screenshots", "zoomBenchmark")
         .map { "src/$it/kotlin" }
 
-// Lint for every module here (compose-lib is its own repository with its own build). Both run as part of `check`:
+// Lint for every module here. Both run as part of `check`:
 // ktlint for formatting (style in .editorconfig), detekt for code smells (config/detekt/detekt.yml).
 subprojects {
     apply(plugin = "org.jlleitschuh.gradle.ktlint")

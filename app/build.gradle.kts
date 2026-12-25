@@ -48,12 +48,21 @@ val testPlugins by configurations.creating {
 val allTestsImplementation by configurations.creating
 configurations.testImplementation { extendsFrom(allTestsImplementation) }
 
+// The editor host's version, and compose-lib's, which the host brings (gradle/host.gradle.kts).
+val editorHost: String by rootProject.extra
+val composeLib: String by rootProject.extra
+
 dependencies {
     implementation(project(":core"))
     implementation(project(":plugin-api"))
     implementation(project(":studio-shell"))
-    implementation("com.isycat.compose:compose-lib:1.0.2-SNAPSHOT")
-    implementation("com.isycat:editor-module-frame:0.26.5")
+    implementation("com.isycat.compose:compose-lib:$composeLib")
+    implementation("com.isycat:editor-module-frame:$editorHost")
+    // compose-lib's published desktop library asks for the Linux natives it was built with, on every system. The app names
+    // its own system's (compose.desktop.currentOs, below).
+    components.withModule("com.isycat.compose:compose-lib-jvm") {
+        allVariants { withDependencies { removeAll { it.group == "org.jetbrains.compose.desktop" } } }
+    }
     testPlugins(project(":example-plugin"))
     shippedPlugins(project(":eufymake-export-plugin"))
 
@@ -83,8 +92,16 @@ dependencies {
     testFixturesImplementation(compose.runtime) // the Compose compiler, which compiles every source set here, needs it
 }
 
+// The system's part of its Compose library's name, such as windows-x64.
+val system = compose.dependencies.desktop.currentOs.substringAfter("desktop-jvm-").substringBefore(":")
+
 configurations.configureEach {
     resolutionStrategy.eachDependency {
+        // Compose 1.13 brings Skia's natives for every system in one library (45 MB); the app takes its own system's.
+        if (target.name == "skiko-awt-runtime-all") {
+            useTarget("${target.group}:skiko-awt-runtime-$system:${target.version}")
+            because("The app runs on one system")
+        }
         if (requested.group == "org.jetbrains.kotlinx" &&
             requested.name.startsWith("kotlinx-coroutines")
         ) {

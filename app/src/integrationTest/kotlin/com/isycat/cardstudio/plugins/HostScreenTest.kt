@@ -239,9 +239,9 @@ class HostScreenTest {
         const val NEW_TAB_PADDING = 32
         const val MAKER_MILLIS = 60_000L
 
-        // The title bar drawn large enough to compare its 18 dp icon's shape; the icon stands in its first 28 dp.
+        // The title bar drawn large enough to compare its 18 dp icon's shape; the icon stands in its first 36 dp.
         const val ICON_DENSITY = 4f
-        const val ICON_AREA = 28
+        const val ICON_AREA = 36
         const val ICON_SIMILARITY = 0.75
     }
 }

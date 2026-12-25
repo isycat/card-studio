@@ -13,13 +13,16 @@ kotlin {
 
 group = "com.isycat.cardstudio"
 
+// The version the editor host brings (gradle/host.gradle.kts).
+val composeLib: String by rootProject.extra
+
 dependencies {
     api(project(":kit-editor"))
     api(project(":plugin-api"))
     // The app's theme, so a plugin's run and screenshots look as it does in the app. Only here: the kit itself and the
     // plugins don't depend on the shell, and this module isn't bundled into them.
     implementation(project(":studio-shell"))
-    api("com.isycat.compose:compose-lib:1.0.2-SNAPSHOT")
+    api("com.isycat.compose:compose-lib:$composeLib")
     api(compose.desktop.currentOs)
     api(compose.material3)
     api(compose.materialIconsExtended)

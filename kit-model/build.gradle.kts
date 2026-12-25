@@ -27,9 +27,9 @@ kotlin {
     sourceSets {
         // Skia, for the pictures cards draw (PictureCache): what Compose draws with, without Compose itself, so a renderer
         // that depends only on this module (PTCG's, which the web app uses without the editor) can share it. The version
-        // Compose 1.12.2 brings; keep the two in step.
+        // Compose 1.13.0 brings; keep the two in step.
         commonMain.dependencies {
-            api("org.jetbrains.skiko:skiko:0.150.2")
+            api("org.jetbrains.skiko:skiko:0.156.1")
         }
         // The browser's ArrayBuffer, which Skia takes decoded pixels in (PictureDecoding); the version skiko brings.
         if (gradle.parent != null || hasProperty("browser")) {

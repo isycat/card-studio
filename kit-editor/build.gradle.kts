@@ -13,6 +13,9 @@ plugins {
 
 group = "com.isycat.cardstudio"
 
+// The version the editor host brings (gradle/host.gradle.kts).
+val composeLib: String by rootProject.extra
+
 kotlin {
     jvmToolchain(21)
     compilerOptions {
@@ -29,7 +32,7 @@ kotlin {
         }
         sourceSets.wasmJsMain.dependencies {
             // The web app has these anyway; a browser library has no shell to be given them by.
-            api("com.isycat.compose:compose-lib:1.0.2-SNAPSHOT")
+            api("com.isycat.compose:compose-lib:$composeLib")
             api(compose.runtime)
             api(compose.foundation)
             api(compose.ui)
@@ -49,7 +52,7 @@ kotlin {
             // Card files (.cscard) for a shell without the desktop's own writer: the YAML library the app writes them with.
             implementation("com.charleskorn.kaml:kaml:0.104.0")
             // The shell provides these: cardSTUDIO when it loads a plugin, the web app it's compiled into.
-            compileOnly("com.isycat.compose:compose-lib:1.0.2-SNAPSHOT")
+            compileOnly("com.isycat.compose:compose-lib:$composeLib")
             compileOnly(compose.runtime)
             compileOnly(compose.foundation)
             compileOnly(compose.ui)
@@ -66,7 +69,7 @@ kotlin {
             implementation(project(":plugin-api"))
             // The check that every text field tracks its focus (TextFieldTracking), shared with the card plugins' tests.
             implementation(project(":kit-dev"))
-            implementation("com.isycat.compose:compose-lib:1.0.2-SNAPSHOT")
+            implementation("com.isycat.compose:compose-lib:$composeLib")
             implementation(compose.desktop.currentOs)
             implementation(compose.material3)
             implementation(compose.materialIconsExtended)

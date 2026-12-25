@@ -10,17 +10,22 @@ import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import com.isycat.cardstudio.kit.dev.useComposeGraphics
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 
 class FirstDrawingsTest {
+    @BeforeTest
+    fun graphics() = useComposeGraphics()
+
     private val drawn = mutableListOf<String>()
 
     private inner class Scene(private vararg val parts: String) : PreviewScene by Blank {

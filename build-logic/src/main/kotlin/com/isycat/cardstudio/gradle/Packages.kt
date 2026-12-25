@@ -7,7 +7,7 @@ import org.gradle.authentication.http.HttpHeaderAuthentication
 import org.gradle.kotlin.dsl.create
 import org.gradle.kotlin.dsl.credentials
 
-/** Whether a build takes cardSTUDIO and compose-lib as published packages, not from the checkouts beside it: `fromPackages=true`. */
+/** Whether a build takes cardSTUDIO as published packages, not from the checkout beside it: `fromPackages=true`. */
 fun ProviderFactory.fromPackages(): Boolean = gradleProperty("fromPackages").orNull == "true"
 
 /**

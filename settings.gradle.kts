@@ -24,17 +24,8 @@ dependencyResolutionManagement {
 
 rootProject.name = "card-studio"
 
-// compose-lib is a shared component library, consumed as a composite build so local
-// changes are picked up immediately. The explicit substitution maps the published
-// coordinate to the local project so new local components are visible without publishing.
-includeBuild("compose-lib") {
-    dependencySubstitution {
-        substitute(module("com.isycat.compose:compose-lib")).using(project(":"))
-    }
-}
-
 // eufymake-lib writes eufyMake Studio projects (.empf), for the eufyMake export plugin. It's its own repository,
-// a submodule consumed as a composite build too, always at the commit this repository pins.
+// a submodule consumed as a composite build, always at the commit this repository pins.
 check(file("eufymake-lib/settings.gradle.kts").isFile) { "eufymake-lib isn't checked out: run `git submodule update --init`" }
 includeBuild("eufymake-lib") {
     dependencySubstitution {

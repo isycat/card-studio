@@ -204,10 +204,10 @@ built as `example.csplugin` and shipped in `app/build/launch4j/plugins` beside t
   bed's bottom-right corner and gloss; they're saved in `~/.cardstudio/plugins/com.isycat.cardstudio.eufymake` only
   once changed. Built on
   [eufymake-lib](https://github.com/isycat/eufymake-lib), bundled inside the plugin.
-- `compose-lib`: git submodule, consumed as a composite build. Clone with `git clone --recurse-submodules`, or run
-  `git submodule update --init` after cloning.
-- `eufymake-lib`: git submodule of eufymake-lib's own repository, consumed as a composite build too. It's
-  always built at the commit this repository pins.
+- `eufymake-lib`: git submodule of eufymake-lib's own repository, consumed as a composite build, always at the commit this
+  repository pins. Clone with `git clone --recurse-submodules`, or run `git submodule update --init` after cloning.
+- `gradle/host.gradle.kts`: the editor host's version. compose-lib has no version of its own here: every module and card
+  plugin takes the published one that the host brings.
 - `build-logic`: the Gradle setup the card plugins share, a build of its own that each plugin includes from its
   settings (cardSTUDIO's build doesn't use it). `com.isycat.cardstudio.card-plugin-settings` is for a plugin's
   settings: the repositories, and this repository as an included build (from `-PcardStudioDir`, `../card-studio` by
@@ -240,8 +240,8 @@ GitHub Actions publishes them (`.github/workflows/publish.yml` in each repositor
 - a tag `release-<version>` publishes that version
 
 cardSTUDIO and the plugins are released with the same version: tag cardSTUDIO first, because a plugin's workflow builds
-against cardSTUDIO's tag of the same name. compose-lib is published on its own, and `COMPOSE_LIB` (`Versions.kt`) names the
-version used; set it to a released one before tagging a release.
+against cardSTUDIO's tag of the same name. compose-lib is published on its own, and its
+version is the one the editor host brings (`gradle/host.gradle.kts`).
 
 To try it on one computer: `gradlew publishToMavenLocal -Pbrowser`, and `gradlew -p build-logic publishToMavenLocal` for the
 shared Gradle setup, which is a build of its own.
@@ -273,7 +273,7 @@ up Node, npm or Yarn. There are no browser tests: the shared code is tested on t
 opening card-studio-web in the IDE. Browser-only code (src/wasmJsMain) is compiled and ktlint-checked by the web app's
 build (`gradlew.bat check` in card-studio-web); detekt checks it here too.
 
-A build that another build includes (cardSTUDIO, compose-lib, eufymake-lib and build-logic, when built from a plugin or
+A build that another build includes (cardSTUDIO, eufymake-lib and build-logic, when built from a plugin or
 card-studio-web) writes to `build/included-by/<including build's folder>-<path hash>/`, so builds that run at the same
 time never overwrite each other's files. A build run from its own folder still writes to `build/`.
 

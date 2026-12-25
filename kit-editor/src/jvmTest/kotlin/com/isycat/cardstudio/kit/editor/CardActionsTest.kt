@@ -8,6 +8,7 @@ import com.isycat.cardstudio.generator.GeneratorHost
 import com.isycat.cardstudio.generator.GeneratorLayer
 import com.isycat.cardstudio.generator.GeneratorMenuItem
 import com.isycat.cardstudio.kit.card.CardFiles
+import com.isycat.cardstudio.kit.dev.useComposeGraphics
 import com.isycat.cardstudio.kit.editor.CardActions.Companion.moved
 import com.isycat.cardstudio.kit.pictures.PictureSources
 import com.isycat.cardstudio.kit.platform.Received
@@ -23,6 +24,7 @@ import java.awt.image.BufferedImage
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -32,6 +34,9 @@ import kotlin.test.assertTrue
 import org.jetbrains.skia.Image as SkiaImage
 
 class CardActionsTest {
+    @BeforeTest
+    fun graphics() = useComposeGraphics()
+
     // A card is its name and the pictures it names, kept in a file as lines.
     private data class Card(val name: String, val art: List<String> = emptyList())
 

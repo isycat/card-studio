@@ -11,7 +11,7 @@ dependencies {
     implementation("org.jetbrains.kotlin:compose-compiler-gradle-plugin:2.4.21")
     // Not applied here: the plugins' :model and :render apply it themselves.
     implementation("org.jetbrains.kotlin:kotlin-serialization:2.4.21")
-    implementation("org.jetbrains.compose:compose-gradle-plugin:1.12.2")
+    implementation("org.jetbrains.compose:compose-gradle-plugin:1.13.0")
     implementation("org.jlleitschuh.gradle:ktlint-gradle:14.2.0")
     implementation("io.gitlab.arturbosch.detekt:detekt-gradle-plugin:1.23.8")
     // For MergeJars, which copies the libraries' compressed entries into the .csplugin as they are, and PackBasics (tar).
@@ -22,14 +22,20 @@ dependencies {
 group = "com.isycat.cardstudio"
 apply(from = "src/main/kotlin/com.isycat.cardstudio.publish.gradle.kts")
 
-// CARD_STUDIO, for the card plugins and the web app: cardSTUDIO's modules are published with this build, as its version.
-val cardStudioVersion by tasks.registering {
+apply(from = "../gradle/host.gradle.kts")
+
+// CARD_STUDIO and COMPOSE_LIB, for the card plugins and the web app: cardSTUDIO's modules are published with this build,
+// as its version, and compose-lib's version is the one cardSTUDIO's editor host brings.
+val composeLib: String by extra
+val versions by tasks.registering {
     val name = version.toString()
-    val sources = layout.buildDirectory.dir("generated/version")
+    val composeLib = composeLib // a local, so the configuration cache keeps the text rather than this script
+    val sources = layout.buildDirectory.dir("generated/versions")
     inputs.property("version", name)
+    inputs.property("composeLib", composeLib)
     outputs.dir(sources)
     doLast {
-        val file = sources.get().file("com/isycat/cardstudio/gradle/CardStudioVersion.kt").asFile
+        val file = sources.get().file("com/isycat/cardstudio/gradle/Versions.kt").asFile
         file.parentFile.mkdirs()
         file.writeText(
             """
@@ -38,9 +44,12 @@ val cardStudioVersion by tasks.registering {
             /** The version of cardSTUDIO's modules that a card plugin or the web app is published against. */
             const val CARD_STUDIO = "$name"
 
+            /** The version of compose-lib that cardSTUDIO, its card plugins and the web app are built with. */
+            const val COMPOSE_LIB = "$composeLib"
+
             """.trimIndent(),
         )
     }
 }
 
-sourceSets.main { kotlin.srcDir(cardStudioVersion) }
+sourceSets.main { kotlin.srcDir(versions) }
