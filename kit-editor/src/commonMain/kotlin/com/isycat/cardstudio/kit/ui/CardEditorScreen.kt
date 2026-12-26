@@ -51,7 +51,9 @@ fun <C : Any, S : Any> CardEditorScreen(
     CompositionLocalProvider(LocalPartFields provides session.fields) {
         DialogLayer(modifier.fillMaxSize(), dialogs) {
             ReceivesTransfers(session.actions::drop, session.actions::paste, Modifier.fillMaxSize()) {
-                BoxWithConstraints(Modifier.fillMaxSize().background(PreviewBackground)) { Editor(session, card, panels, maxWidth, maxHeight, notice, chips) }
+                BoxWithConstraints(Modifier.fillMaxSize().background(PreviewBackground)) {
+                    Editor(session, card, panels, maxWidth, maxHeight, notice, chips)
+                }
             }
         }
     }

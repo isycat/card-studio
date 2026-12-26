@@ -16,7 +16,11 @@ fun Font.inkOf(text: String): Rect {
     getBounds(glyphs).forEachIndexed { i, glyph ->
         if (glyph.width > 0f && glyph.height > 0f) {
             val here = Rect(glyph.left + x, glyph.top, glyph.right + x, glyph.bottom)
-            ink = ink?.let { Rect(minOf(it.left, here.left), minOf(it.top, here.top), maxOf(it.right, here.right), maxOf(it.bottom, here.bottom)) } ?: here
+            ink =
+                ink?.let {
+                    Rect(minOf(it.left, here.left), minOf(it.top, here.top), maxOf(it.right, here.right), maxOf(it.bottom, here.bottom))
+                }
+                    ?: here
         }
         x += widths[i]
     }

@@ -31,7 +31,13 @@ class PicturesTest {
         val gone = File(dir, "gone.png").path
         val session = testSession(TestCard("Mew", listOf(here, gone)))
         val document = session.editor
-        val panels = object : PicturePanels<TestCard, String>(document, session.actions, document.pictures, Dispatchers.Default, TestStack) {
+        val panels = object : PicturePanels<TestCard, String>(
+            document,
+            session.actions,
+            document.pictures,
+            Dispatchers.Default,
+            TestStack,
+        ) {
             override fun detail(card: TestCard, index: Int, layer: String) = "Behind the frame"
         }
 

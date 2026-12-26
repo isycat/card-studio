@@ -32,8 +32,7 @@ open class PictureSources {
     }
 
     /** [path] made whole, when it names a file relative to [folder]; any other source as it is. */
-    fun wholePath(path: String, folder: FilePath): String =
-        if (isFile(path) && !isWhole(path)) pathFor(folder.resolve(path)) else path
+    fun wholePath(path: String, folder: FilePath): String = if (isFile(path) && !isWhole(path)) pathFor(folder.resolve(path)) else path
 
     /** A whole path on any system (`C:\art\x.png`, `\\server\x.png`, `/home/x.png`), not one relative to a folder. */
     private fun isWhole(path: String): Boolean = WHOLE.containsMatchIn(path)

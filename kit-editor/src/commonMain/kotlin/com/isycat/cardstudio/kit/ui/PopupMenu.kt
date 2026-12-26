@@ -58,7 +58,12 @@ internal fun PopupMenu(
 
 /** [gap] under the anchor, or over it where only there it fits, and [edge] within the window's sides. */
 private class UnderAnchor(private val gap: Int, private val edge: Int) : PopupPositionProvider {
-    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset {
         val below = anchorBounds.bottom + gap
         val above = anchorBounds.top - gap - popupContentSize.height
         val y = if (below + popupContentSize.height > windowSize.height && above >= 0) above else below

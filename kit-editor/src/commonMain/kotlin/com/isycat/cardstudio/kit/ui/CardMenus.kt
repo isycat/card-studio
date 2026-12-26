@@ -59,7 +59,9 @@ internal fun CardChips(session: CardSession<*>, layers: List<String>, modifier: 
             val shown = document.shownLayers.within(layers)
             MenuChip(shown.summary(layers), KitIcons.Layers) {
                 listOf(MenuItem(CARD_ENTRY, checked = shown.card) { document.shownLayers = shown.toggledCard() }) +
-                    layers.map { tag -> MenuItem("$tag layer", checked = tag in shown.layers) { document.shownLayers = shown.toggled(tag) } }
+                    layers.map { tag ->
+                        MenuItem("$tag layer", checked = tag in shown.layers) { document.shownLayers = shown.toggled(tag) }
+                    }
             }
         }
         more()
@@ -79,7 +81,11 @@ private fun MenuChip(text: String, icon: ImageVector? = null, busy: Boolean = fa
             ) {
                 if (icon != null) Icon(icon, null, size = Ditto.sizes.smallIcon)
                 Text(text, Modifier.weight(1f, fill = false), Ditto.type.label)
-                if (busy) LoadingMark(size = 14.dp, atOnce = true) else if (dot) Box(Modifier.size(7.dp).background(Ditto.colors.primary, CircleShape))
+                if (busy) {
+                    LoadingMark(size = 14.dp, atOnce = true)
+                } else if (dot) {
+                    Box(Modifier.size(7.dp).background(Ditto.colors.primary, CircleShape))
+                }
                 Icon(OpensList, null, size = Ditto.sizes.smallIcon)
             }
             if (open) Menu({ open = false }, entries = entries)
@@ -154,7 +160,8 @@ private val CardSession<*>.framesItem: MenuItem?
 
 /** What the program's own menu offers for the card, beside its New, Open and Save. */
 internal fun CardSession<*>.programMenu(): List<ProgramMenuItem> {
-    fun of(items: List<MenuItem>) = items.map { ProgramMenuItem(it.text, it.keys.replace(' ', '+').ifEmpty { null }, it.icon, it.enabled, action = it.onClick) }
+    fun of(items: List<MenuItem>) =
+        items.map { ProgramMenuItem(it.text, it.keys.replace(' ', '+').ifEmpty { null }, it.icon, it.enabled, action = it.onClick) }
     return of(takingIn(this) + listOfNotNull(framesItem)) + ProgramMenuItem.SEPARATOR + of(exports(this)) +
         listOfNotNull(actions.sheet?.let { ProgramMenuItem("Send to sheet", icon = KitIcons.Send, action = actions::sendToSheet) })
 }

@@ -27,7 +27,6 @@ import com.isycat.compose.ditto.Ditto
 import com.isycat.compose.ditto.DittoIcons
 import com.isycat.compose.ditto.IconButton
 import com.isycat.compose.ditto.IconSize
-import com.isycat.compose.ditto.LocalLabelColumn
 import com.isycat.compose.ditto.MenuEntry
 import com.isycat.compose.ditto.MenuItem
 import com.isycat.compose.ditto.PropertyRow
@@ -51,7 +50,7 @@ val ControlIconSize = 18.dp
 internal val LocalControlName = compositionLocalOf { "" }
 
 // Whether rows leave their label out ([Unlabelled]).
-private val LocalUnlabelled = staticCompositionLocalOf { false }
+internal val LocalUnlabelled = staticCompositionLocalOf { false }
 
 /** The rows of [content] without their labels, where a heading over them already names the field: an editor on the card. */
 @Composable
@@ -75,31 +74,6 @@ fun SettingRow(
 /** A row's menu that puts its value back to its default, which reads [default]. */
 fun backTo(default: String, onBack: () -> Unit): () -> List<MenuEntry> =
     { listOf(MenuItem("Back to $default", KitIcons.Restart, onClick = onBack)) }
-
-/**
- * The heading the controls around are already shown under: an editor's on the card, which names what it edits. A group of
- * the panels shown in it leaves out its own heading when it says the same ([GroupTitle]).
- */
-val LocalHeading = staticCompositionLocalOf<String?> { null }
-
-/** A heading inside a panel, for a group of its controls; left out where [LocalHeading] already says it. */
-@Composable
-fun GroupTitle(text: String, modifier: Modifier = Modifier) {
-    if (text != LocalHeading.current) Text(text, modifier.padding(top = 8.dp), Ditto.type.heading, Ditto.colors.primary)
-}
-
-/** A note under a control, lined up with the controls rather than their labels. */
-@Composable
-fun SettingHint(text: String, error: Boolean = false, modifier: Modifier = Modifier) {
-    val column = LocalLabelColumn.current?.width ?: Ditto.sizes.label
-    val start = if (LocalUnlabelled.current || Ditto.touch) 0.dp else column
-    Text(text, modifier.padding(start = start), Ditto.type.caption, if (error) Ditto.colors.error else Ditto.colors.onSurfaceVariant, NOTE_LINES)
-}
-
-/** Small grey text: counts, explanations. */
-@Composable
-fun Hint(text: String, modifier: Modifier = Modifier) =
-    Text(text, modifier, Ditto.type.caption, Ditto.colors.onSurfaceVariant, NOTE_LINES)
 
 /** A small icon button with a tooltip, for a row or a panel's title. */
 @Composable
@@ -135,7 +109,6 @@ fun SettingCard(picked: Boolean, modifier: Modifier = Modifier, content: @Compos
 /** The icon that opens a list, at a control's end. */
 internal val OpensList: ImageVector get() = DittoIcons.KeyboardArrowDown
 
-private const val NOTE_LINES = 12
 private val DOT = 6.dp
 private val CARD_CORNER = 12.dp
 private val CARD_PADDING = 8.dp

@@ -37,7 +37,13 @@ class PreviewView {
     val origin: Offset get() = placed?.second ?: fitOrigin
 
     private val fitScale: Float
-        get() = if (room.isEmpty || card.isEmpty()) 1f else minOf(room.width / card.width, room.height / card.height).coerceIn(MIN_SCALE, MAX_SCALE)
+        get() = if (room.isEmpty ||
+            card.isEmpty()
+        ) {
+            1f
+        } else {
+            minOf(room.width / card.width, room.height / card.height).coerceIn(MIN_SCALE, MAX_SCALE)
+        }
 
     private val fitOrigin: Offset
         get() = room.center - Offset(card.width, card.height) * (fitScale / 2)

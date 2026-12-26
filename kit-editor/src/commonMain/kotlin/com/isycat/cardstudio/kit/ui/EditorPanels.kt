@@ -65,7 +65,10 @@ internal fun PanelColumn(folds: PanelFolds, keys: List<String>, panels: List<Pan
                         scrolls = false,
                     ) {
                         val padding = Ditto.sizes.padding
-                        PropertyRows(Modifier.fillMaxWidth().padding(start = padding, end = padding, bottom = padding), content = panel.content)
+                        PropertyRows(
+                            Modifier.fillMaxWidth().padding(start = padding, end = padding, bottom = padding),
+                            content = panel.content,
+                        )
                     }
                 }
             }

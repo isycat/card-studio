@@ -17,7 +17,13 @@ dependencies {
     api("org.jetbrains.compose.ui:ui-test:1.13.0")
     // Skia's own library for this computer, in the version Compose brings.
     val system = System.getProperty("os.name").lowercase()
-    val os = if (system.startsWith("windows")) "windows" else if ("mac" in system) "macos" else "linux"
+    val os = if (system.startsWith("windows")) {
+        "windows"
+    } else if ("mac" in system) {
+        "macos"
+    } else {
+        "linux"
+    }
     val processor = if (System.getProperty("os.arch") in setOf("aarch64", "arm64")) "arm64" else "x64"
     api("org.jetbrains.skiko:skiko-awt-runtime-$os-$processor:0.156.1")
 }

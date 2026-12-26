@@ -1,10 +1,10 @@
 package com.isycat.cardstudio.kit.editor
 
 import com.isycat.cardstudio.cards.Card
-import com.isycat.cardstudio.layered.PixelLayer
 import com.isycat.cardstudio.kit.ui.PictureColour
 import com.isycat.cardstudio.kit.ui.PicturePlace
 import com.isycat.cardstudio.kit.ui.PicturePlaces
+import com.isycat.cardstudio.layered.PixelLayer
 
 /**
  * A card's stack of pictures, bottom first, as [CardActions] edits it. Index `i` is the picture the editor picks as

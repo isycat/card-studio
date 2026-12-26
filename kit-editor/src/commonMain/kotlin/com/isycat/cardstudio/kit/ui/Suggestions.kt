@@ -85,7 +85,16 @@ fun SuggestionMenu(
             Row(
                 Modifier.fillMaxWidth().heightIn(min = Ditto.sizes.menuRow)
                     .focusProperties { canFocus = false }
-                    .pressable(ControlShape, ground = if (i == highlighted) Ditto.colors.secondaryContainer else Color.Transparent) { onPick(suggestion) }
+                    .pressable(
+                        ControlShape,
+                        ground = if (i ==
+                            highlighted
+                        ) {
+                            Ditto.colors.secondaryContainer
+                        } else {
+                            Color.Transparent
+                        },
+                    ) { onPick(suggestion) }
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 Arrangement.spacedBy(16.dp),
                 Alignment.CenterVertically,

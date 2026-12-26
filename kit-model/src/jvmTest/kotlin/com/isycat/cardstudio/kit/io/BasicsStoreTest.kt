@@ -1,5 +1,6 @@
 package com.isycat.cardstudio.kit.io
 
+import toolkit.files.FilePath
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
@@ -10,7 +11,6 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
-import toolkit.files.FilePath
 
 class BasicsStoreTest {
     // Kept in the build folder, and gone after each test.

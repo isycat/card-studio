@@ -6,14 +6,14 @@ import androidx.compose.runtime.setValue
 import com.isycat.cardstudio.cards.CardSheet
 import com.isycat.cardstudio.cards.DocumentCommands
 import com.isycat.cardstudio.cards.FileQuestions
-import com.isycat.cardstudio.kit.ui.pictureFileName
-import com.isycat.cardstudio.kit.ui.pictureIndex
 import com.isycat.cardstudio.kit.platform.Received
 import com.isycat.cardstudio.kit.platform.clipboardContents
 import com.isycat.cardstudio.kit.platform.copyText
 import com.isycat.cardstudio.kit.platform.filesStay
 import com.isycat.cardstudio.kit.platform.ioDispatcher
 import com.isycat.cardstudio.kit.platform.pasteArrivesByItself
+import com.isycat.cardstudio.kit.ui.pictureFileName
+import com.isycat.cardstudio.kit.ui.pictureIndex
 import com.isycat.cardstudio.layered.LayeredDocuments
 import com.isycat.compose.ditto.NoticeAction
 import com.isycat.compose.ditto.Tone
@@ -108,8 +108,16 @@ abstract class CardActions<C : Any>(
     fun importCard() {
         val questions = questions ?: return
         context.scope.launch {
-            val file = questions.open("Import card", type.importedName, type.imports.map { "*.$it" }, prefs.folder(CardPrefs.IMPORTS)).firstOrNull()
-                ?: return@launch
+            val file =
+                questions.open(
+                    "Import card",
+                    type.importedName,
+                    type.imports.map {
+                        "*.$it"
+                    },
+                    prefs.folder(CardPrefs.IMPORTS),
+                ).firstOrNull()
+                    ?: return@launch
             prefs.setFolder(CardPrefs.IMPORTS, file.parent)
             context.open(file)
         }
@@ -170,7 +178,15 @@ abstract class CardActions<C : Any>(
 
     /** Asks for pictures, from the folder pictures last came from. */
     protected suspend fun pickPictures(title: String, several: Boolean): List<FilePath> {
-        val files = questions?.open(title, "Pictures", type.pictureKinds.map { "*.$it" }, prefs.folder(CardPrefs.PICTURES), several).orEmpty()
+        val files = questions?.open(
+            title,
+            "Pictures",
+            type.pictureKinds.map {
+                "*.$it"
+            },
+            prefs.folder(CardPrefs.PICTURES),
+            several,
+        ).orEmpty()
         files.firstOrNull()?.parent?.let { prefs.setFolder(CardPrefs.PICTURES, it) }
         return files
     }
@@ -327,13 +343,17 @@ abstract class CardActions<C : Any>(
     /** Saves the card as a layered picture, one layer per part: a Photoshop (`psd`) or Affinity Photo (`afphoto`) document. */
     fun exportLayered(kind: String) = export(if (kind == "psd") "Photoshop pictures" else "Affinity Photo pictures", kind) { file ->
         val picture = exported().layers()
-        withContext(ioDispatcher) { LayeredDocuments.make(file.name, picture.width, picture.height, picture.parts, file.parent?.shown.orEmpty()) }
+        withContext(ioDispatcher) {
+            LayeredDocuments.make(file.name, picture.width, picture.height, picture.parts, file.parent?.shown.orEmpty())
+        }
     }
 
     /** Saves the card as a `.cscard` file, which holds its printed layers. */
     fun exportCardFile() = export("Printed cards", CSCARD) {
         val card = exported().printed()
-        withContext(ioDispatcher) { SheetCardFile.encode(card, editor.file.shown.takeUnless { editor.untitled || !filesStay }) }.encodeToByteArray()
+        withContext(ioDispatcher) {
+            SheetCardFile.encode(card, editor.file.shown.takeUnless { editor.untitled || !filesStay })
+        }.encodeToByteArray()
     }
 
     /**

@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.isycat.cardstudio.kit.editor.CardActions
 import com.isycat.cardstudio.kit.editor.PictureStore
 import com.isycat.compose.ditto.Ditto
 import com.isycat.compose.ditto.DittoIcons
@@ -36,20 +37,19 @@ import org.jetbrains.skia.Image as SkiaImage
 
 /**
  * The menu entries for a picture's [file] (null when it isn't one): reading it again ([canReload]), choosing another, and,
- * where the program can ([onReveal]), showing it in its directory and copying its path.
+ * where the program can, showing it in its directory and copying its path with [actions].
  */
 fun pictureFileMenu(
+    actions: CardActions<*>,
     file: FilePath?,
     canReload: Boolean,
     onReload: () -> Unit,
     onReplace: () -> Unit,
-    onReveal: ((FilePath) -> Unit)?,
-    onCopyPath: (FilePath) -> Unit,
 ): List<MenuEntry> = listOfNotNull(
     MenuItem("Reload picture", DittoIcons.Refresh, enabled = canReload, onClick = onReload),
     MenuItem("Replace picture…", KitIcons.FindPicture, onClick = onReplace),
-    onReveal?.let { reveal -> MenuItem("Show in directory", DittoIcons.FolderOpen, enabled = file != null) { file?.let(reveal) } },
-    onReveal?.let { MenuItem("Copy path", DittoIcons.ContentCopy, enabled = file != null) { file?.let(onCopyPath) } },
+    actions.reveal?.let { reveal -> MenuItem("Show in directory", DittoIcons.FolderOpen, enabled = file != null) { file?.let(reveal) } },
+    actions.reveal?.let { MenuItem("Copy path", DittoIcons.ContentCopy, enabled = file != null) { file?.let(actions::copyPath) } },
 )
 
 /** A picture's name for lists: its file's name (`C:\art\mewtwo.png` as `mewtwo.png`), or the web address's last part. */
@@ -122,7 +122,12 @@ internal fun PicturePlaceSettings(place: PicturePlace, change: (property: String
         }, Modifier.weight(1f), "%", decimals = 1, axis = Ditto.colors.axisY)
     }
     SettingRow("Rotation", menu = backTo("0°") { rotation(0.0) }) { SliderField(place.rotation, ::rotation, TURNS, unit = "°") }
-    SettingRow("Opacity", menu = backTo("100%") { opacity(1.0) }) { SliderField(place.opacity, ::opacity, 0.0..1.0, unit = "%", shownScale = PERCENT) }
+    SettingRow(
+        "Opacity",
+        menu = backTo("100%") {
+            opacity(1.0)
+        },
+    ) { SliderField(place.opacity, ::opacity, 0.0..1.0, unit = "%", shownScale = PERCENT) }
     SwitchRow("Mirror", place.mirrored, { v -> change("mirrored") { it.copy(mirrored = v) } })
 }
 

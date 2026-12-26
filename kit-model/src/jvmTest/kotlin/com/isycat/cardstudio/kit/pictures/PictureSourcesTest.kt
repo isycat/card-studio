@@ -1,11 +1,11 @@
 package com.isycat.cardstudio.kit.pictures
 
+import toolkit.files.FilePath
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import toolkit.files.FilePath
 
 class PictureSourcesTest {
     private val sources = PictureSources()

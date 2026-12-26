@@ -97,7 +97,11 @@ abstract class PicturePanels<C : Any, L>(
     fun of(card: C): List<PanelSpec> {
         val layers = stack.layers(card)
         val artwork = PanelSpec(PicturePanelKeys.ARTWORK, "Artwork", actions = {
-            if (layers.isNotEmpty()) SmallIconButton("Reload all pictures from their files (Ctrl+R)", DittoIcons.Refresh) { actions.reloadPictures() }
+            if (layers.isNotEmpty()) {
+                SmallIconButton("Reload all pictures from their files (Ctrl+R)", DittoIcons.Refresh) {
+                    actions.reloadPictures()
+                }
+            }
         }) { Artwork(card, layers) }
         val picked = pictureIndex(document.picked)?.takeIf { it in layers.indices } ?: return listOf(artwork)
         val layer = layers[picked]
@@ -160,12 +164,11 @@ abstract class PicturePanels<C : Any, L>(
         val ink = if (picked) Ditto.colors.onPrimaryContainer else Ditto.colors.onSurface
         val menu: () -> List<MenuEntry> = {
             pictureFileMenu(
+                actions,
                 file,
                 store.canReload(source),
                 { actions.reloadPicture(source) },
                 { actions.replacePicture(index) },
-                actions.reveal,
-                actions::copyPath,
             )
         }
         ContextMenu(menu, Modifier.partArea("art:$index")) {

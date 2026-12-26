@@ -46,7 +46,8 @@ class BasicsStore(
         val address = checkNotNull(packs?.takeIf { it.isNotBlank() }) {
             "The card fonts and designs aren't in $dir, and there is no address to download them from (packsUrl in hosting.properties)"
         }
-        val bundle = checkNotNull(download(address.trimEnd('/') + "/" + basics.path)) { "The card fonts and designs couldn't be downloaded" }
+        val bundle =
+            checkNotNull(download(address.trimEnd('/') + "/" + basics.path)) { "The card fonts and designs couldn't be downloaded" }
         check(Sha256.hex(bundle) == basics.sha256) { "The downloaded card fonts and designs are damaged" }
         Disk.write(dir.resolve(basics.fileName), bundle)
     }

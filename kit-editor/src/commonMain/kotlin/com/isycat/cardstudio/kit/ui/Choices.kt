@@ -56,7 +56,9 @@ fun <T> Picker(
 
 /** [options] as a menu's entries, the [selected] one ticked. */
 internal fun <T> pickEntries(options: List<PickOption<T>>, selected: T, onSelect: (T) -> Unit): List<MenuEntry> = options.map { option ->
-    MenuItem(option.label, checked = option.value == selected, picture = option.icon, detail = option.detail.orEmpty()) { onSelect(option.value) }
+    MenuItem(option.label, checked = option.value == selected, picture = option.icon, detail = option.detail.orEmpty()) {
+        onSelect(option.value)
+    }
 }
 
 /** An on/off setting: its label, and a switch at the right, with [hint] under them. */

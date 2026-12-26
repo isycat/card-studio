@@ -33,7 +33,11 @@ class CardActionsTest {
         dir.deleteRecursively()
     }
 
-    private fun file(name: String, bytes: ByteArray = ByteArray(0)): FilePath = FilePath.of(File(dir, name).apply { writeBytes(bytes) }.path)
+    private fun file(name: String, bytes: ByteArray = ByteArray(0)): FilePath = FilePath.of(
+        File(dir, name).apply {
+            writeBytes(bytes)
+        }.path,
+    )
 
     private fun settle() = runBlocking { program.settled() }
 

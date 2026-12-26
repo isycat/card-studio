@@ -20,7 +20,11 @@ import kotlin.reflect.KClass
  * The program a card editor runs in, for a test: it keeps what the editor opened, told and sent, and answers its file
  * questions with [picked] and [savedAs]. Its work runs at once, but for reading files ([settled] waits for that).
  */
-class TestProgram : DocumentContext, FileQuestions, CardSheet, DocumentCommands {
+class TestProgram :
+    DocumentContext,
+    FileQuestions,
+    CardSheet,
+    DocumentCommands {
     val documents = mutableListOf<EditorDocument>()
     val opened = mutableListOf<FilePath>()
     val notices = mutableListOf<Notice>()
@@ -69,7 +73,13 @@ class TestProgram : DocumentContext, FileQuestions, CardSheet, DocumentCommands 
 
     override fun tell(notice: Notice, from: EditorDocument?): Boolean = notices.add(notice)
 
-    override suspend fun open(title: String, description: String, patterns: List<String>, from: FilePath?, several: Boolean): List<FilePath> = picked
+    override suspend fun open(
+        title: String,
+        description: String,
+        patterns: List<String>,
+        from: FilePath?,
+        several: Boolean,
+    ): List<FilePath> = picked
 
     override suspend fun save(title: String, description: String, suggested: FilePath, write: suspend (FilePath) -> Unit): FilePath? {
         this.suggested = suggested

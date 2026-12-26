@@ -39,11 +39,7 @@ import org.jetbrains.skia.Image as SkiaImage
  * [scope]: the UI thread's, where an editor shows the card.
  */
 @Suppress("TooManyFunctions") // One holder for the card's pictures, asked by both the renderer and the editor.
-abstract class PictureStore<C>(
-    val paths: PictureSources,
-    private val files: FileStore,
-    private val scope: CoroutineScope,
-) {
+abstract class PictureStore<C>(val paths: PictureSources, private val files: FileStore, private val scope: CoroutineScope) {
     /** The folder relative sources are read from: the open card's. */
     @Volatile
     var cardDir: FilePath? = null
@@ -227,7 +223,9 @@ abstract class PictureStore<C>(
         return if (renames.isEmpty()) card else rename(card, renames)
     }
 
-    private fun pendingOf(card: C): Map<String, ByteArray> = sources(card).distinct().mapNotNull { name -> pending[name]?.let { name to it } }.toMap()
+    private fun pendingOf(card: C): Map<String, ByteArray> = sources(card).distinct().mapNotNull { name ->
+        pending[name]?.let { name to it }
+    }.toMap()
 
     /**
      * [card] with every picture it has in memory or in a file kept in the card itself, as a data URL, so it opens on any

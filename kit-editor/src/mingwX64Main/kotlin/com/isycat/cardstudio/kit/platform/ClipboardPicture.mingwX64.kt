@@ -43,7 +43,9 @@ private fun bitmapFile(dib: ByteArray): ByteArray? {
     val masks = if (header == INFO_HEADER && int(COMPRESSION_AT) == BITFIELDS) MASKS else 0
     val colours = int(COLOURS_AT).takeIf { it != 0 } ?: if (bits <= Byte.SIZE_BITS) 1 shl bits else 0
     val file = ByteArray(FILE_HEADER + dib.size)
-    fun put(at: Int, value: Int) = (0..3).forEach { file[at + it] = (value shr (it * Byte.SIZE_BITS)).toByte() }
+    fun put(at: Int, value: Int) {
+        for (i in 0..3) file[at + i] = (value shr (i * Byte.SIZE_BITS)).toByte()
+    }
     file[0] = 'B'.code.toByte()
     file[1] = 'M'.code.toByte()
     put(SIZE_AT, file.size)
