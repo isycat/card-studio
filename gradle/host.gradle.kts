@@ -1,6 +1,9 @@
 // The editor host's version, and compose-lib's, which is the one that host brings: raise the host and compose-lib follows.
-// Applied by the root build and by build-logic, for `extra["editorHost"]` and `extra["composeLib"]`.
-val editorHost = "0.43.0"
+// Applied by the root build and by build-logic, for `extra["editorHost"]`, `extra["compose"]` and `extra["composeLib"]`.
+val editorHost = "0.45.0"
+
+// Compose as Linux, Windows and macOS programs use it: isycat's build of the same Compose the host is built with.
+val compose = "1.13.0-19"
 
 // The host depends on compose-lib-ditto, which is released together with compose-lib under the same version. Only the
 // packages' metadata is read here, no jars.
@@ -16,4 +19,5 @@ val composeLib =
         ?: error("com.isycat:editor-module-frame:$editorHost brings no compose-lib-ditto, or repo.isycat.com can't be reached")
 
 extra["editorHost"] = editorHost
+extra["compose"] = compose
 extra["composeLib"] = composeLib

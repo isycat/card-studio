@@ -27,12 +27,19 @@ apply(from = "../gradle/host.gradle.kts")
 // CARD_STUDIO and COMPOSE_LIB, for the card plugins and the web app: cardSTUDIO's modules are published with this build,
 // as its version, and compose-lib's version is the one cardSTUDIO's editor host brings.
 val composeLib: String by extra
+val compose: String by extra
+val editorHost: String by extra
 val versions by tasks.registering {
     val name = version.toString()
-    val composeLib = composeLib // a local, so the configuration cache keeps the text rather than this script
+    // Locals, so the configuration cache keeps the text rather than this script.
+    val composeLib = composeLib
+    val compose = compose
+    val editorHost = editorHost
     val sources = layout.buildDirectory.dir("generated/versions")
     inputs.property("version", name)
     inputs.property("composeLib", composeLib)
+    inputs.property("compose", compose)
+    inputs.property("editorHost", editorHost)
     outputs.dir(sources)
     doLast {
         val file = sources.get().file("com/isycat/cardstudio/gradle/Versions.kt").asFile
@@ -46,6 +53,12 @@ val versions by tasks.registering {
 
             /** The version of compose-lib that cardSTUDIO, its card plugins and the web app are built with. */
             const val COMPOSE_LIB = "$composeLib"
+
+            /** The version of Compose (com.isycat.compose) the card plugins are built with. */
+            const val COMPOSE = "$compose"
+
+            /** The version of the editor module host the card plugins are built for. */
+            const val EDITOR_HOST = "$editorHost"
 
             """.trimIndent(),
         )

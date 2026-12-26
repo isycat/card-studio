@@ -4,7 +4,7 @@ package com.isycat.cardstudio.kit.platform
 
 /**
  * Raw deflate (RFC 1951), the same on every platform, for what has to be small and read back anywhere: card links
- * ([com.isycat.cardstudio.kit.editor.CardLinks]). [compress] writes one block, its repeats found by hashing, with the
+ * and the plugins' bundles of files ([com.isycat.cardstudio.kit.io.Basics]). [compress] writes one block, its repeats found by hashing, with the
  * fixed Huffman codes or codes made for it, whichever is shorter; [decompress] reads any deflate stream, as zlib and the
  * browsers write them too.
  */

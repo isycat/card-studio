@@ -13,6 +13,9 @@ kotlin {
         freeCompilerArgs.add("-Xexpect-actual-classes")
     }
     jvm()
+    linuxX64()
+    mingwX64()
+    macosArm64()
     // The browser target only in the web app's build, which includes this one, or with -Pbrowser, to publish it (README).
     if (gradle.parent != null || hasProperty("browser")) {
         @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
