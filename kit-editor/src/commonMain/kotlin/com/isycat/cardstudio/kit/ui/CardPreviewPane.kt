@@ -43,7 +43,9 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.round
 import com.isycat.cardstudio.kit.card.CardHitMap
 import com.isycat.cardstudio.kit.editor.CardDocument
 import com.isycat.cardstudio.kit.editor.CardSession
@@ -272,27 +274,30 @@ internal fun <C : Any, S : Any> CardPreviewPane(session: CardSession<C>, card: C
                 }
             }
             val name = document.picked?.takeIf { edited.field == null }?.let(scene::nameOf)
-            if (name != null && outlined != null) PartTag(name, view.toScreen(outlined))
+            if (name != null && outlined != null) PartTag(name, view.toScreen(outlined), view.room.top)
             card.onCard?.let { OnCardEditor(it, document, view, scene, focus) }
         }
     }
 }
 
-/** The picked part's [name], over the top left corner of its outline round [box]. */
+/** The picked part's [name], over the top left corner of its outline round [box], or in the corner where that's above [top]. */
 @Composable
-private fun PartTag(name: String, box: Rect) {
+private fun PartTag(name: String, box: Rect, top: Float) {
     Text(
         name,
         Modifier
             .layout { measurable, constraints ->
                 val tag = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
-                val y = box.top.roundToInt() - tag.height - TAG_GAP.roundToPx()
-                layout(tag.width, tag.height) { tag.place(box.left.roundToInt(), y.coerceAtLeast(0)) }
+                val gap = TAG_GAP.roundToPx()
+                val above = box.top.roundToInt() - tag.height - gap
+                val inside = above < top
+                val at = if (inside) box.topLeft.round() + IntOffset(gap * 2, gap * 2) else IntOffset(box.left.roundToInt(), above)
+                layout(tag.width, tag.height) { tag.place(at) }
             }
-            .background(Ditto.colors.primary, CircleShape)
+            .background(Ditto.colors.primaryContainer, CircleShape)
             .padding(horizontal = 8.dp, vertical = 2.dp),
-        Ditto.type.caption,
-        Ditto.colors.onPrimary,
+        Ditto.type.label,
+        Ditto.colors.onPrimaryContainer,
     )
 }
 

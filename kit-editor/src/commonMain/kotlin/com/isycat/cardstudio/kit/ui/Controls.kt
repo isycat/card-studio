@@ -108,7 +108,7 @@ fun SmallIconButton(tooltip: String, icon: ImageVector, enabled: Boolean = true,
 
 /** A text button with an icon, for a row's secondary action. */
 @Composable
-fun SmallTextButton(label: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) =
+fun SmallTextButton(label: String, icon: ImageVector? = null, modifier: Modifier = Modifier, onClick: () -> Unit) =
     Button(label, onClick, modifier, ButtonKind.Text, icon)
 
 /** A button under a list that adds to it ("Add picture…"), with its [icon]. */

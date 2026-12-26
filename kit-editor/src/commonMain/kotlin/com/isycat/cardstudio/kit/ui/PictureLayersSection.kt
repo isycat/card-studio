@@ -20,7 +20,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.isycat.cardstudio.kit.editor.CardActions
 import com.isycat.cardstudio.kit.editor.CardDocument
@@ -72,13 +71,13 @@ abstract class PicturePanels<C : Any, L>(
 
     /** The game's own add buttons, beside Add picture. */
     @Composable
-    protected open fun AddButtons(modifier: Modifier) = Unit
+    protected open fun AddButtons() = Unit
 
     /** The game's rows before the picture's place: its layer in the card. */
     @Composable
     protected open fun LayoutRows(card: C, index: Int, layer: L) = Unit
 
-    /** The game's rows after the picture's place: the print layers it goes on. */
+    /** The game's row for the print layers the picture goes on, before its place. */
     @Composable
     protected open fun PrintRows(card: C, index: Int, layer: L) = Unit
 
@@ -108,13 +107,13 @@ abstract class PicturePanels<C : Any, L>(
             // Numbered as the Artwork list shows the pictures, top first.
             PanelSpec(PicturePanelKeys.PICTURE, pictureName(picked, layers.size)) {
                 LayoutRows(card, picked, layer)
+                PrintRows(card, picked, layer)
                 PicturePlaceSettings(stack.placeOf(layer)) { property, change ->
                     set(picked, property) { stack.placed(it, change(stack.placeOf(it))) }
                 }
-                PrintRows(card, picked, layer)
             },
             PanelSpec(PicturePanelKeys.COLOUR, "Colour", actions = {
-                if (changed) SmallTextButton("Reset", KitIcons.Restart) { resetColour(picked) }
+                if (changed) SmallTextButton("Reset") { resetColour(picked) }
             }) {
                 PictureColourSettings(stack.colourOf(layer)) { property, change ->
                     set(picked, property) { stack.coloured(it, change(stack.colourOf(it))) }
@@ -138,8 +137,8 @@ abstract class PicturePanels<C : Any, L>(
             gap = 2.dp,
         ) { index -> layers.getOrNull(index)?.let { PictureRow(card, index, it, index == picked) } }
         Row(horizontalArrangement = Arrangement.spacedBy(Ditto.sizes.gap)) {
-            AddButton("Add picture…", KitIcons.AddPicture, Modifier.weight(1f)) { actions.addPicture() }
-            AddButtons(Modifier.weight(1f))
+            AddButton("Add picture…", KitIcons.AddPicture) { actions.addPicture() }
+            AddButtons()
         }
     }
 
@@ -174,7 +173,7 @@ abstract class PicturePanels<C : Any, L>(
                 Modifier.fillMaxWidth().height(ROW).hoverable(interaction)
                     .pressable(
                         RoundedCornerShape(12.dp),
-                        ground = if (picked) Ditto.colors.primaryContainer else Color.Transparent,
+                        ground = if (picked) Ditto.colors.primaryContainer else Ditto.colors.card,
                     ) { document.picked = if (picked) null else "art:$index" }
                     .padding(horizontal = 6.dp),
                 Arrangement.spacedBy(8.dp),
@@ -190,12 +189,12 @@ abstract class PicturePanels<C : Any, L>(
                         color = if (missing) Ditto.colors.error else Ditto.colors.onSurfaceVariant,
                     )
                 }
-                if (hovered || picked || menuOpen) {
+                val reached = hovered || picked || menuOpen
+                if (reached) {
                     Box {
                         FieldButton(DittoIcons.MoreHoriz, "More", size = ICON) { menuOpen = true }
                         if (menuOpen) Menu({ menuOpen = false }, entries = menu)
                     }
-                    FieldButton(DittoIcons.Close, "Remove", size = ICON) { actions.removePicture(index) }
                 }
                 if (stack.canHide) {
                     FieldButton(
@@ -204,6 +203,7 @@ abstract class PicturePanels<C : Any, L>(
                         size = ICON,
                     ) { set(index, "hidden") { stack.withHidden(it, !hidden) } }
                 }
+                if (reached) FieldButton(DittoIcons.Close, "Remove", size = ICON) { actions.removePicture(index) }
             }
         }
     }

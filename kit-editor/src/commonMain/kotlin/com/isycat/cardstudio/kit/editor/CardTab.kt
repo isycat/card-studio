@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.KeyEvent
+import com.isycat.cardstudio.kit.ui.PanelFolds
 import com.isycat.cardstudio.kit.ui.PanelOrder
 import com.isycat.cardstudio.kit.ui.PartFields
 import com.isycat.cardstudio.kit.ui.PreviewView
@@ -32,8 +33,8 @@ abstract class CardSession<C : Any>(val context: DocumentContext, val prefs: Car
     /** Where each part of the card is edited in the panels. */
     abstract val fields: PartFields
 
-    /** Where the panels stand, as they were left. */
-    internal val places = order.places(prefs[CardPrefs.PANELS])
+    /** The panels, folded as they were left. */
+    internal val panels = PanelFolds(order, prefs[CardPrefs.PANELS])
 
     val view = PreviewView()
 

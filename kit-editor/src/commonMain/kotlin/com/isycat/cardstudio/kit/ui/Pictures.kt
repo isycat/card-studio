@@ -111,8 +111,6 @@ internal fun PicturePlaceSettings(place: PicturePlace, change: (property: String
 
     fun opacity(v: Double) = change("opacity") { it.copy(opacity = v) }
     SettingRow("Size", menu = backTo("100%") { scale(1.0) }) { SliderField(place.scale, ::scale, SCALES, unit = "%", shownScale = PERCENT) }
-    SettingRow("Rotation", menu = backTo("0°") { rotation(0.0) }) { SliderField(place.rotation, ::rotation, TURNS, unit = "°") }
-    SettingRow("Opacity", menu = backTo("100%") { opacity(1.0) }) { SliderField(place.opacity, ::opacity, 0.0..1.0, unit = "%", shownScale = PERCENT) }
     SettingRow("Across") {
         NumberField(place.x * PERCENT, { v ->
             change("x") { it.copy(x = v / PERCENT) }
@@ -123,6 +121,8 @@ internal fun PicturePlaceSettings(place: PicturePlace, change: (property: String
             change("y") { it.copy(y = v / PERCENT) }
         }, Modifier.weight(1f), "%", decimals = 1, axis = Ditto.colors.axisY)
     }
+    SettingRow("Rotation", menu = backTo("0°") { rotation(0.0) }) { SliderField(place.rotation, ::rotation, TURNS, unit = "°") }
+    SettingRow("Opacity", menu = backTo("100%") { opacity(1.0) }) { SliderField(place.opacity, ::opacity, 0.0..1.0, unit = "%", shownScale = PERCENT) }
     SwitchRow("Mirror", place.mirrored, { v -> change("mirrored") { it.copy(mirrored = v) } })
 }
 

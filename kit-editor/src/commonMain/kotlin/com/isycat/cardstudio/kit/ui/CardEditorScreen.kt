@@ -4,9 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -24,19 +24,11 @@ import com.isycat.cardstudio.kit.editor.CardSession
 import com.isycat.cardstudio.kit.platform.ReceivesTransfers
 import com.isycat.compose.ditto.DialogLayer
 import com.isycat.compose.ditto.Ditto
-import com.isycat.compose.ditto.Edge
 import com.isycat.compose.ditto.Fact
-import com.isycat.compose.ditto.PanelArea
-import com.isycat.compose.ditto.PanelPlaces
 import com.isycat.compose.ditto.PanelSpec
 import com.isycat.compose.ditto.StatusLine
 import com.isycat.compose.ditto.ViewEye
 import kotlinx.coroutines.flow.drop
-
-/** The panels an editor has, by their keys: in the [left] and the [right] column, from the top, and those [folded] at first. */
-class PanelOrder(val left: List<String>, val right: List<String>, val folded: Set<String> = emptySet()) {
-    internal fun places(saved: String?) = PanelPlaces(left, right, folded, mapOf(Edge.Left to LEFT_COLUMN, Edge.Right to RIGHT_COLUMN), saved)
-}
 
 /**
  * A card's editor: the card ([card]) filling the tab, with the game's [panels] floating over it, the card's file and layer
@@ -54,7 +46,7 @@ fun <C : Any, S : Any> CardEditorScreen(
     dialogs: @Composable BoxScope.() -> Unit = {},
 ) {
     FocusRequests(session)
-    LaunchedEffect(session) { snapshotFlow { session.places.saved }.drop(1).collect { session.prefs[CardPrefs.PANELS] = it } }
+    LaunchedEffect(session) { snapshotFlow { session.panels.saved }.drop(1).collect { session.prefs[CardPrefs.PANELS] = it } }
     CompositionLocalProvider(LocalPartFields provides session.fields) {
         DialogLayer(modifier.fillMaxSize(), dialogs) {
             ReceivesTransfers(session.actions::drop, session.actions::paste, Modifier.fillMaxSize()) {
@@ -73,13 +65,10 @@ private fun <C : Any, S : Any> BoxScope.Editor(
     height: Dp,
     notice: @Composable (Modifier) -> Unit,
 ) {
-    val places = session.places
-    val keys = panels.map { it.key }
-    LaunchedEffect(session) { if (width < NARROW) places.hidden = true }
-
-    fun column(side: Edge) = if (places.docked(side, keys)) EDGE + places.width(side) + BETWEEN else 0.dp
-    val left = column(Edge.Left)
-    val right = column(Edge.Right)
+    val folds = session.panels
+    LaunchedEffect(session) { if (width < NARROW) folds.hidden = true }
+    val left = if (folds.hidden) 0.dp else EDGE + LEFT_COLUMN + BETWEEN
+    val right = if (folds.hidden) 0.dp else EDGE + RIGHT_COLUMN + BETWEEN
     val density = LocalDensity.current
     SideEffect {
         session.view.room = with(density) {
@@ -91,8 +80,14 @@ private fun <C : Any, S : Any> BoxScope.Editor(
     LaidOutInTurn {
         CardChips(session, card.layers(session.editor.shown), Modifier.padding(start = if (left == 0.dp) EDGE else left, top = EDGE))
     }
-    LaidOutInTurn {
-        PanelArea(places, panels, margins = PaddingValues(start = EDGE, top = EDGE, end = EDGE, bottom = FOOT))
+    if (!folds.hidden) {
+        val room = Modifier.padding(start = EDGE, top = EDGE, end = EDGE, bottom = FOOT)
+        LaidOutInTurn {
+            PanelColumn(folds, folds.order.left, panels, BETWEEN, Modifier.align(Alignment.TopStart).then(room).width(LEFT_COLUMN))
+        }
+        LaidOutInTurn {
+            PanelColumn(folds, folds.order.right, panels, BETWEEN, Modifier.align(Alignment.TopEnd).then(room).width(RIGHT_COLUMN))
+        }
     }
     LaidOutInTurn {
         val actions = session.actions
@@ -123,7 +118,7 @@ private fun FocusRequests(session: CardSession<*>) {
         val target = fields.map.fieldOf(part)
         val focus = request.focus && fields.map.focusesOnPick(target)
         // Panels hidden for a clear view of the card stay hidden: the card itself is edited then.
-        if (!session.places.hidden) session.places.show(fields.map.sectionOf(target))
+        if (!session.panels.hidden) session.panels.fold(fields.map.sectionOf(target), false)
         // A folded panel lays its fields out over the next frames.
         repeat(FOCUS_FRAMES) {
             if (fields.show(target, focus)) {

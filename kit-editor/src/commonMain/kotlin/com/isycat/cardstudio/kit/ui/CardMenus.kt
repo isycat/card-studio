@@ -125,7 +125,7 @@ internal fun viewMenu(session: CardSession<*>): List<MenuEntry> = listOf(
     MenuItem("Zoom out", keys = "Ctrl -", onClick = session.view::zoomOut),
     MenuItem("Fit the card", keys = "Ctrl 0", onClick = session.view::fit),
     MenuLine,
-    MenuItem("Panels", checked = !session.places.hidden) { session.places.hidden = !session.places.hidden },
+    MenuItem("Panels", checked = !session.panels.hidden) { session.panels.hidden = !session.panels.hidden },
 )
 
 /** Sends the card to the program's sheet, with the exports in its menu; the picture export where the program has no sheet. */
