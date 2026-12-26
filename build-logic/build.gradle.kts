@@ -14,7 +14,7 @@ dependencies {
     implementation("org.jetbrains.compose:compose-gradle-plugin:1.13.0")
     implementation("org.jlleitschuh.gradle:ktlint-gradle:14.2.0")
     implementation("io.gitlab.arturbosch.detekt:detekt-gradle-plugin:1.23.8")
-    // For MergeJars, which copies the libraries' compressed entries into the .csplugin as they are, and PackBasics (tar).
+    // PackBasics makes and reads tar files.
     implementation("org.apache.commons:commons-compress:1.27.1")
 }
 

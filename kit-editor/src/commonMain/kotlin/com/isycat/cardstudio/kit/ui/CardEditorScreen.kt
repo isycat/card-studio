@@ -2,66 +2,129 @@ package com.isycat.cardstudio.kit.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.isycat.cardstudio.kit.editor.CardActions
-import com.isycat.cardstudio.kit.editor.CardDocument
-import com.isycat.compose.components.StatusBubbleHost
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.isycat.cardstudio.kit.editor.CardPrefs
+import com.isycat.cardstudio.kit.editor.CardSession
+import com.isycat.cardstudio.kit.platform.ReceivesTransfers
+import com.isycat.compose.ditto.DialogLayer
+import com.isycat.compose.ditto.Ditto
+import com.isycat.compose.ditto.Edge
+import com.isycat.compose.ditto.Fact
+import com.isycat.compose.ditto.PanelArea
+import com.isycat.compose.ditto.PanelPlaces
+import com.isycat.compose.ditto.PanelSpec
+import com.isycat.compose.ditto.StatusLine
+import com.isycat.compose.ditto.ViewEye
+import kotlinx.coroutines.flow.drop
+
+/** The panels an editor has, by their keys: in the [left] and the [right] column, from the top, and those [folded] at first. */
+class PanelOrder(val left: List<String>, val right: List<String>, val folded: Set<String> = emptySet()) {
+    internal fun places(saved: String?) = PanelPlaces(left, right, folded, mapOf(Edge.Left to LEFT_COLUMN, Edge.Right to RIGHT_COLUMN), saved)
+}
 
 /**
- * The card editor tab: the game's [panes] for the card shown (usually [EditorPanes]), with the status bubbles over them
- * and the editor's dialogs ([EditorDialogs], then the game's own [dialogs]). A part picked in the preview opens its
- * section in [sections] and brings its field into view ([fields]).
+ * A card's editor: the card ([card]) filling the tab, with the game's [panels] floating over it, the card's file and layer
+ * menus at the top, and what was done last, the zoom, and the way to the sheet at the foot. A part picked on the card opens
+ * the panel that edits it and brings its field into view. The game's [notice] stands at the top of the card's room, and its
+ * [dialogs] over it all.
  */
 @Composable
-fun <C : Any> CardEditorScreen(
-    document: CardDocument<C>,
-    actions: CardActions<C>,
-    fields: PartFields,
-    sections: SectionStates,
-    dialogs: @Composable () -> Unit = {},
-    panes: @Composable (card: C) -> Unit,
+fun <C : Any, S : Any> CardEditorScreen(
+    session: CardSession<C>,
+    card: CardView<C, S>,
+    panels: List<PanelSpec>,
+    modifier: Modifier = Modifier,
+    notice: @Composable (Modifier) -> Unit = {},
+    dialogs: @Composable BoxScope.() -> Unit = {},
 ) {
-    FocusRequests(document, fields, sections)
-    CompositionLocalProvider(LocalPartFields provides fields) {
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-            document.shown?.let { panes(it) }
-            StatusBubbleHost(actions.bubbles, Modifier.align(Alignment.Center))
+    FocusRequests(session)
+    LaunchedEffect(session) { snapshotFlow { session.places.saved }.drop(1).collect { session.prefs[CardPrefs.PANELS] = it } }
+    CompositionLocalProvider(LocalPartFields provides session.fields) {
+        DialogLayer(modifier.fillMaxSize(), dialogs) {
+            ReceivesTransfers(session.actions::drop, session.actions::paste, Modifier.fillMaxSize()) {
+                BoxWithConstraints(Modifier.fillMaxSize().background(PreviewBackground)) { Editor(session, card, panels, maxWidth, maxHeight, notice) }
+            }
         }
-        EditorDialogs(document, actions)
-        dialogs()
     }
 }
 
-/** The dialogs [actions] asks for: unsaved changes, a problem, and the recent cards. */
 @Composable
-fun EditorDialogs(document: CardDocument<*>, actions: CardActions<*>) {
-    actions.question?.let { UnsavedChangesDialog(it, actions::answer) }
-    actions.problem?.let { ProblemDialog(it) { actions.problem = null } }
-    if (actions.showingRecent) {
-        RecentCardsDialog(document.prefs.recentCards, onOpen = actions::openRecent, onDismiss = { actions.showingRecent = false })
+private fun <C : Any, S : Any> BoxScope.Editor(
+    session: CardSession<C>,
+    card: CardView<C, S>,
+    panels: List<PanelSpec>,
+    width: Dp,
+    height: Dp,
+    notice: @Composable (Modifier) -> Unit,
+) {
+    val places = session.places
+    val keys = panels.map { it.key }
+    LaunchedEffect(session) { if (width < NARROW) places.hidden = true }
+
+    fun column(side: Edge) = if (places.docked(side, keys)) EDGE + places.width(side) + BETWEEN else 0.dp
+    val left = column(Edge.Left)
+    val right = column(Edge.Right)
+    val density = LocalDensity.current
+    SideEffect {
+        session.view.room = with(density) {
+            Rect((left + EDGE).toPx(), CHIPS.toPx(), (width - right - EDGE).toPx(), (height - FOOT).toPx())
+        }
+    }
+    CardPreviewPane(session, card, Modifier.fillMaxSize())
+    notice(Modifier.align(Alignment.TopCenter).padding(start = left, end = right, top = CHIPS))
+    LaidOutInTurn {
+        CardChips(session, card.layers(session.editor.shown), Modifier.padding(start = if (left == 0.dp) EDGE else left, top = EDGE))
+    }
+    LaidOutInTurn {
+        PanelArea(places, panels, margins = PaddingValues(start = EDGE, top = EDGE, end = EDGE, bottom = FOOT))
+    }
+    LaidOutInTurn {
+        val actions = session.actions
+        val zoom = "${session.view.percent}%"
+        val said = actions.busy ?: actions.said.ifEmpty { null }
+        StatusLine(
+            listOf(Fact(listOfNotNull(said, zoom).joinToString(" · "), tip = "100% is one exported pixel per screen pixel")),
+            emptyList(),
+            Modifier.align(Alignment.BottomStart),
+            onView = true,
+        )
+        ViewEye(Modifier.align(Alignment.BottomEnd).padding(end = maxOf(right, SHEET_BUTTON), bottom = BETWEEN)) { viewMenu(session) }
+        Box(Modifier.align(Alignment.BottomEnd).padding(EDGE)) { SheetButton(session) }
     }
 }
 
 /**
- * Handles the editor's focus requests (a part clicked in the preview): opens the section that edits the part, waits for
- * its field to be laid out, then scrolls to it and, when the request asks and the field takes focus, focuses it.
+ * Handles the editor's focus requests (a part clicked on the card): opens the panel that edits the part, waits for its field
+ * to be laid out, then scrolls to it and, when the request asks and the field takes focus, focuses it.
  */
 @Composable
-private fun FocusRequests(document: CardDocument<*>, fields: PartFields, sections: SectionStates) {
+private fun FocusRequests(session: CardSession<*>) {
+    val document = session.editor
+    val fields = session.fields
     val request = document.focusRequest
     LaunchedEffect(request) {
         val part = request?.field ?: return@LaunchedEffect
         val target = fields.map.fieldOf(part)
         val focus = request.focus && fields.map.focusesOnPick(target)
-        sections.expand(fields.map.sectionOf(target))
-        // A folded section lays its fields out over the next frames.
+        // Panels hidden for a clear view of the card stay hidden: the card itself is edited then.
+        if (!session.places.hidden) session.places.show(fields.map.sectionOf(target))
+        // A folded panel lays its fields out over the next frames.
         repeat(FOCUS_FRAMES) {
             if (fields.show(target, focus)) {
                 document.focusHandled()
@@ -74,3 +137,17 @@ private fun FocusRequests(document: CardDocument<*>, fields: PartFields, section
 }
 
 private const val FOCUS_FRAMES = 10
+
+private val LEFT_COLUMN = 320.dp
+private val RIGHT_COLUMN = 360.dp
+
+// Narrower than this, the panels would cover the card, so they start hidden.
+private val NARROW = 960.dp
+
+private val EDGE = 16.dp
+private val BETWEEN = 8.dp
+
+// What stands along the top (the menus) and the foot (what was done, the sheet button) of the card's room.
+private val CHIPS = 60.dp
+private val FOOT = 72.dp
+private val SHEET_BUTTON = 240.dp

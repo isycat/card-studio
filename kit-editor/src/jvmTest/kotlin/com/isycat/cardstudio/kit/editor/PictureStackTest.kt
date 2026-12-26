@@ -52,6 +52,8 @@ class PictureStackTest {
         assertEquals(Layer("z", place), card.art[1])
         assertEquals(place, Stack.placeOf(card, 1))
         assertNull(Stack.placeOf(card, 5))
+        assertEquals("z", Stack.sourceOf(card, 1))
+        assertNull(Stack.sourceOf(card, 5))
         assertEquals(Layer("b"), card.art[0], "only the picture asked for changes")
     }
 }

@@ -13,22 +13,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * [content] at once on the desktop. Where the app has one thread ([oneThread]), first laid out in a frame of its own,
- * after those that asked before it: a whole editor laid out in one frame holds the page up for several.
+ * [content] at once on a computer. Where the app has one thread ([oneThread]), first laid out in a frame of its own, after
+ * those that asked before it: a whole editor laid out in one frame holds the page up for several.
  */
 @Composable
-fun LaidOutInTurn(content: @Composable () -> Unit) = LaidOutInTurn(oneThread, content)
-
-/**
- * [content] at once, but in a frame of its own ([LaidOutInTurn]) on a screen that's being made ready out of sight: there
- * nobody waits for it, so it can come in smaller pieces than a screen that's on show.
- */
-@Composable
-internal fun LaidOutAloneOutOfSight(content: @Composable () -> Unit) = LaidOutInTurn(oneThread && PageWork.isInBackground, content)
-
-@Composable
-private fun LaidOutInTurn(waits: Boolean, content: @Composable () -> Unit) {
-    var shown by remember { mutableStateOf(!waits) }
+internal fun LaidOutInTurn(content: @Composable () -> Unit) {
+    var shown by remember { mutableStateOf(!oneThread) }
     if (!shown) {
         LaunchedEffect(Unit) {
             inTurn {}

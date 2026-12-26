@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -31,7 +33,7 @@ class PreviewGesturesTest {
     fun `two fingers zoom and move the card, one finger leaves it be`() = runComposeUiTest {
         val view = PreviewView().apply { card = Size(630f, 880f) }
         setContent {
-            Box(Modifier.size(300.dp).testTag("preview").onSizeChanged { view.size = it }.pinchToZoom(view))
+            Box(Modifier.size(300.dp).testTag("preview").onSizeChanged { view.room = Rect(Offset.Zero, it.toSize()) }.pinchToZoom(view))
         }
         val fitted = view.scale
 

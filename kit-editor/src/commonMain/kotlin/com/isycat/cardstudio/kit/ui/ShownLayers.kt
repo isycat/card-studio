@@ -31,3 +31,6 @@ data class ShownLayers(val card: Boolean = true, val layers: Set<String> = empty
 
 /** What the layer menu's button says when nothing is shown: short, so it isn't cut. */
 internal const val NOTHING_SHOWN = "None"
+
+/** The name of the layer menu's entry for the whole card. */
+internal const val CARD_ENTRY = "Card"

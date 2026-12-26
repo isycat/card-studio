@@ -1,21 +1,14 @@
 package com.isycat.cardstudio.kit.ui
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.runComposeUiTest
-import com.isycat.cardstudio.kit.card.CardFiles
-import com.isycat.cardstudio.kit.editor.CardDocument
-import com.isycat.cardstudio.kit.editor.PictureStore
-import com.isycat.cardstudio.kit.editor.PluginPrefs
-import com.isycat.cardstudio.kit.pictures.PictureSources
+import com.isycat.cardstudio.kit.editor.TestParts
+import com.isycat.compose.ditto.Text
 import kotlinx.coroutines.runBlocking
-import org.jetbrains.skia.Image
-import java.io.File
-import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -23,41 +16,8 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class PartFieldsTest {
-    private object Names : PictureSources(), CardFiles<String> {
-        override fun read(file: File) = file.readText()
-
-        override fun write(card: String, file: File) = file.writeText(card)
-
-        override fun withWholePaths(card: String, cardDir: File) = card
-
-        override fun encode(card: String) = card
-
-        override fun decode(text: String) = text
-    }
-
-    private class Store : PictureStore<String>(Names) {
-        override fun sources(card: String) = emptyList<String>()
-
-        override fun rename(card: String, renames: Map<String, String>) = card
-
-        override fun without(card: String, sources: Set<String>) = card
-
-        override fun stored(src: String): Image? = null
-
-        override fun forgetStored(source: String) = Unit
-    }
-
-    private object Fields : PartMap {
-        override fun fieldOf(part: String) = part.substringBefore(':')
-
-        override fun sectionOf(field: String) = "card"
-
-        override fun focusesOnPick(field: String) = true
-    }
-
-    private val dir = Files.createTempDirectory("parts").toFile()
-    private val document = CardDocument(PluginPrefs(File(dir, PluginPrefs.FILE_NAME)), Store(), Names)
-    private val fields = PartFields(document, Fields)
+    private val document = testDocument()
+    private val fields = PartFields(document, TestParts)
 
     /** the card plugins find a part's field through the kit. */
     @Test

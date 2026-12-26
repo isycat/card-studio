@@ -65,13 +65,16 @@ tasks.matching { it.name == "kotlinWasmNpmInstall" }.configureEach {
 }
 
 // What the card plugins and the web app build with is published as well (build-logic's publish plugin, which says how).
-listOf("kit-model", "kit-editor", "generator-api", "plugin-api", "layered-export", "studio-shell", "kit-dev").forEach {
+listOf("card-files", "kit-model", "kit-editor", "kit-testing", "plugin-api", "layered-export", "studio-shell").forEach {
     project(":$it") { apply(from = rootProject.file("build-logic/src/main/kotlin/com.isycat.cardstudio.publish.gradle.kts")) }
 }
 
 /** Where a module keeps code beyond src/main and src/test, for detekt: a multiplatform module's source sets, the app's test suites. */
 val detektSources =
-    listOf("commonMain", "jvmMain", "wasmJsMain", "commonTest", "jvmTest", "testFixtures", "integrationTest", "screenshots", "zoomBenchmark")
+    listOf(
+        "commonMain", "diskMain", "jvmMain", "nativeMain", "linuxX64Main", "macosArm64Main", "mingwX64Main", "wasmJsMain", "commonTest", "jvmTest", "nativeTest",
+        "testFixtures", "integrationTest", "screenshots", "zoomBenchmark",
+    )
         .map { "src/$it/kotlin" }
 
 // Lint for every module here. Both run as part of `check`:

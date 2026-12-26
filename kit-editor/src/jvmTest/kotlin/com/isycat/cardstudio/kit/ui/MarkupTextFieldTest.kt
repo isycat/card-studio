@@ -1,6 +1,5 @@
 package com.isycat.cardstudio.kit.ui
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -25,6 +24,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import com.isycat.cardstudio.kit.ui.TestIcons.icons
 import com.isycat.cardstudio.kit.ui.TestIcons.markup
+import com.isycat.compose.ditto.Ditto
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -34,7 +34,7 @@ class MarkupTextFieldTest {
     fun `typing a token and moving the caret through it keeps the field whole`() = runSkikoComposeUiTest {
         var text by mutableStateOf("Add ")
         setContent {
-            MaterialTheme { MarkupTextField(text, { text = it }, icons, markup::parse, Modifier.testTag("field")) }
+            MarkupTextField(text, { text = it }, icons, markup::parse, Modifier.testTag("field"))
         }
         val field = onNodeWithTag("field")
         field.performClick()
@@ -67,7 +67,7 @@ class MarkupTextFieldTest {
     fun `backspace after an icon removes its whole token`() = runSkikoComposeUiTest {
         var text by mutableStateOf("Pay [P]")
         setContent {
-            MaterialTheme { MarkupTextField(text, { text = it }, icons, markup::parse, Modifier.testTag("field")) }
+            MarkupTextField(text, { text = it }, icons, markup::parse, Modifier.testTag("field"))
         }
         val field = onNodeWithTag("field")
         field.performClick()
@@ -83,20 +83,18 @@ class MarkupTextFieldTest {
         val words = listOf("Goblin", "Golem", "Gorgon")
         var text by mutableStateOf("")
         setContent {
-            MaterialTheme {
-                MarkupTextField(
-                    text,
-                    { text = it },
-                    icons,
-                    markup::parse,
-                    Modifier.testTag("field"),
-                    suggest = { t, caret ->
-                        val start = t.lastIndexOf(' ', caret - 1) + 1
-                        val word = t.substring(start, caret)
-                        if (word.isEmpty()) emptyList() else words.filter { it.startsWith(word) }.map { Suggestion(it, start until caret) }
-                    },
-                )
-            }
+            MarkupTextField(
+                text,
+                { text = it },
+                icons,
+                markup::parse,
+                Modifier.testTag("field"),
+                suggest = { t, caret ->
+                    val start = t.lastIndexOf(' ', caret - 1) + 1
+                    val word = t.substring(start, caret)
+                    if (word.isEmpty()) emptyList() else words.filter { it.startsWith(word) }.map { Suggestion(it, start until caret) }
+                },
+            )
         }
         val field = onNodeWithTag("field")
         field.performClick()
@@ -125,7 +123,7 @@ class MarkupTextFieldTest {
         var widths = emptyList<Float>()
         setContent {
             val measurer = rememberTextMeasurer()
-            val style = MaterialTheme.typography.bodyMedium
+            val style = Ditto.type.body
             widths =
                 listOf("Add [g] x", "Add [2][g] x").flatMap { text ->
                     val shown = IconLayout(text, null, icons, markup::parse).annotated(18.sp, Color.Red)

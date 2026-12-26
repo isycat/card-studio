@@ -11,9 +11,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
-import com.isycat.cardstudio.kit.dev.useComposeGraphics
+import com.isycat.cardstudio.kit.testing.useComposeGraphics
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -25,9 +24,8 @@ class PartOutlineTest {
 
     // A card 300 x 420 on a 400 x 520 preview, 50 pixels in from its edges.
     private val view = PreviewView().apply {
-        size = IntSize(PREVIEW_W, PREVIEW_H)
         card = Size(CARD_W, CARD_H)
-        marginPx = MARGIN
+        room = Rect(MARGIN, MARGIN, PREVIEW_W - MARGIN, PREVIEW_H - MARGIN)
     }
     private val card = view.cardShape(view.card, CORNER_SHARE)
 

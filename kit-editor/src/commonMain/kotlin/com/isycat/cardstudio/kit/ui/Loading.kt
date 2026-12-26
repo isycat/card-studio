@@ -1,22 +1,11 @@
 package com.isycat.cardstudio.kit.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,9 +14,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.isycat.cardstudio.kit.platform.Backoff
+import com.isycat.compose.ditto.Ditto
+import com.isycat.compose.ditto.EmptyState
+import com.isycat.compose.ditto.LoadingMark
+import com.isycat.compose.ditto.Text
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeoutOrNull
@@ -111,35 +103,21 @@ fun WhenLoaded(what: String, key: Any?, done: Boolean, load: suspend () -> Unit,
 
 /** What [WhenLoaded] shows until it's done: [what] loading, or why it couldn't be and when it tries again. */
 @Composable
-fun LoadingSign(what: String, state: Loading.State, onRetry: () -> Unit, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(
-            Modifier.widthIn(max = SIGN_WIDTH).padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (state is Loading.State.Failed) {
-                val colors = MaterialTheme.colorScheme
-                Icon(Icons.Default.CloudOff, null, Modifier.size(40.dp), tint = colors.error)
-                Text(
-                    "${what.replaceFirstChar { it.uppercase() }} couldn't be loaded",
-                    style = MaterialTheme.typography.titleMedium,
-                    textAlign = TextAlign.Center,
-                )
-                Text(
-                    "${state.problem.trimEnd('.')}. Trying again in ${state.secondsLeft} second${if (state.secondsLeft == 1) "" else "s"}.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-                FilledTonalButton(onClick = onRetry) {
-                    Icon(Icons.Default.Refresh, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Retry")
-                }
-            } else {
-                CircularProgressIndicator()
-                Text("Loading $what…", style = MaterialTheme.typography.bodyMedium)
+internal fun LoadingSign(what: String, state: Loading.State, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxSize().background(Ditto.colors.surfaceLowest), contentAlignment = Alignment.Center) {
+        if (state is Loading.State.Failed) {
+            EmptyState(
+                "${what.replaceFirstChar { it.uppercase() }} couldn't be loaded",
+                Modifier.widthIn(max = SIGN_WIDTH),
+                "${state.problem.trimEnd('.')}. Trying again in ${state.secondsLeft} second${if (state.secondsLeft == 1) "" else "s"}.",
+                "Retry",
+                KitIcons.Offline,
+                onRetry,
+            )
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                LoadingMark(atOnce = true)
+                Text("Loading $what…")
             }
         }
     }

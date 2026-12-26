@@ -3,10 +3,6 @@ package com.isycat.cardstudio.kit.editor
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
-import com.isycat.cardstudio.kit.io.LocalFile
-import com.isycat.cardstudio.kit.io.isFile
-import com.isycat.cardstudio.kit.io.parentFile
-import com.isycat.cardstudio.kit.io.readBytes
 import com.isycat.cardstudio.kit.pictures.PictureCache
 import com.isycat.cardstudio.kit.pictures.PictureSources
 import com.isycat.cardstudio.kit.pictures.decodePicture
@@ -14,15 +10,17 @@ import com.isycat.cardstudio.kit.pictures.rasterOf
 import com.isycat.cardstudio.kit.platform.ConcurrentMap
 import com.isycat.cardstudio.kit.platform.concurrentSet
 import com.isycat.cardstudio.kit.platform.fetchBytes
-import com.isycat.cardstudio.kit.platform.getOrPut
+import com.isycat.cardstudio.kit.platform.filesStay
 import com.isycat.cardstudio.kit.platform.ioDispatcher
-import com.isycat.cardstudio.kit.platform.keepPictures
 import com.isycat.cardstudio.kit.platform.set
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import toolkit.files.FileKind
+import toolkit.files.FilePath
+import toolkit.files.FileStore
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
@@ -32,23 +30,23 @@ import org.jetbrains.skia.Image as SkiaImage
 /**
  * Every picture a card of type [C] draws, by the sources the card names them with ([PictureSources]): files (relative to
  * [cardDir] when not whole), web addresses, and pictures that so far only exist in memory (pasted, or carried in by an
- * imported card) until the card is saved. A game says where its other pictures come from ([stored]: its design's own,
- * say) and which pictures a card names ([sources], [rename]).
+ * imported card) until the card is saved. Files are read from [files]. A game whose cards name pictures of its own
+ * says where those come from ([own]), and every game which pictures a card names ([sources], [rename]).
  *
- * [picture] answers at once with what it has. A web address it hasn't got yet is fetched in the background and answers
- * null until then; [version] goes up when it arrives, so whoever built the card without it builds it again. It's safe
- * to ask from the scene thread while the UI changes it. A [userAgent] is sent with each fetch, for sites that ask
- * every client to say who it is.
+ * [picture] answers at once with what it has. A file or a web address it hasn't got yet is read in the background and
+ * answers null until then; [version] goes up when it arrives, so whoever built the card without it builds it again
+ * ([load] waits for them all). It's safe to ask from the scene thread while the UI changes it. What arrives is told of in
+ * [scope]: the UI thread's, where an editor shows the card.
  */
 @Suppress("TooManyFunctions") // One holder for the card's pictures, asked by both the renderer and the editor.
 abstract class PictureStore<C>(
     val paths: PictureSources,
-    private val userAgent: String? = null,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + ioDispatcher),
+    private val files: FileStore,
+    private val scope: CoroutineScope,
 ) {
     /** The folder relative sources are read from: the open card's. */
     @Volatile
-    var cardDir: LocalFile? = null
+    var cardDir: FilePath? = null
 
     /** Goes up whenever a picture arrives or is forgotten, so cards drawn before it are drawn again. */
     var version by mutableIntStateOf(0)
@@ -65,6 +63,7 @@ abstract class PictureStore<C>(
     // What was fetched, as it came, so a picture let go from [pixels] is decoded again rather than fetched again.
     private val downloaded = ConcurrentMap<String, Fetched>()
     private val fetching: MutableSet<String> = concurrentSet()
+    private val jobs: MutableSet<Job> = concurrentSet()
 
     // The pictures in memory and fetched, decoded into their pixels once ([rasterOf]), so drawing them decodes nothing.
     private val pixels = PictureCache()
@@ -78,22 +77,14 @@ abstract class PictureStore<C>(
     /** [card] with every source in [renames] replaced. */
     abstract fun rename(card: C, renames: Map<String, String>): C
 
-    /** [card] without the pictures whose sources are in [sources]. */
-    abstract fun without(card: C, sources: Set<String>): C
+    /** A picture of the game's own, named its own way; null for one it doesn't know or hasn't yet ([fetched]). */
+    protected open fun own(src: String): SkiaImage? = null
 
-    /**
-     * Whether [source] can be named in a card link ([CardLinks]): a picture on the web, which anyone opening it can
-     * fetch, or one the game names. A file, or a picture only in memory or in the card, is the user's own, and too big
-     * for a link.
-     */
-    open fun linkable(source: String): Boolean =
-        paths.isWeb(source) || !(isPending(source) || paths.isEmbedded(source) || paths.isFile(source))
+    /** Forgets what [own] read for [source], so it's read again. */
+    protected open fun forgetOwn(source: String) = Unit
 
-    /** A picture that's neither only in memory nor on the web ([isWeb]): a file, or one of the game's own. */
-    protected abstract fun stored(src: String): SkiaImage?
-
-    /** Forgets what [stored] read for [source], so it's read again. */
-    protected abstract fun forgetStored(source: String)
+    /** [bytes], a picture file called [name], decoded into its pixels; null when it isn't one the game can draw. */
+    protected open fun raster(name: String, bytes: ByteArray): SkiaImage? = rasterOf(bytes)
 
     /** Whether [src] is fetched from the web. */
     protected open fun isWeb(src: String): Boolean = paths.isWeb(src)
@@ -101,10 +92,11 @@ abstract class PictureStore<C>(
     fun picture(src: String): SkiaImage? {
         val bytes = pending[src]
         return when {
-            bytes != null -> pixels.getOrPut(src) { rasterOf(bytes) }
-            paths.isEmbedded(src) -> pixels.getOrPut(src) { embedded(src)?.let(::rasterOf) }
-            isWeb(src) -> fetched(src, web = true) { fetchBytes(src, userAgent) }
-            else -> stored(src)
+            bytes != null -> pixels.getOrPut(src) { raster(src, bytes) }
+            paths.isEmbedded(src) -> pixels.getOrPut(src) { embedded(src)?.let { raster(src, it) } }
+            isWeb(src) -> fetched(src, web = true) { fetchBytes(src) }
+            paths.isFile(src) -> paths.fileFor(src, cardDir)?.let { file -> fetched(src, name = file.name) { files.read(file) } }
+            else -> own(src)
         }
     }
 
@@ -116,27 +108,47 @@ abstract class PictureStore<C>(
         key: String,
         cached: () -> ByteArray? = { null },
         web: Boolean = false,
+        name: String = key,
         load: suspend () -> ByteArray,
     ): SkiaImage? {
         pixels[key]?.let { return it.image }
-        // Fetched before (or cached by the game) but let go from the pixels: decoded again, not fetched again.
+        // Read before (or cached by the game) but let go from the pixels: decoded again, not read again.
         val had = downloaded[key] ?: cached()?.let { Fetched(it).also { fetched -> downloaded[key] = fetched } }
-        if (had != null) return pixels.put(key, had.bytes?.let(::rasterOf))
+        if (had != null) return pixels.put(key, had.bytes?.let { raster(name, it) })
         if (fetching.add(key)) {
-            scope.launch {
-                val loaded = runCatching { load() }
-                // Decoded away from the UI thread where the platform can (the browser's worker).
-                val image = loaded.getOrNull()?.let { bytes -> suspendCoroutine { done -> decodePicture(bytes) { done.resume(it) } } }
+            val job = scope.launch {
+                val (loaded, image) = withContext(ioDispatcher) {
+                    val loaded = runCatching { load() }
+                    // Decoded away from the UI thread where the platform can (the browser's worker).
+                    loaded to loaded.getOrNull()?.let { bytes ->
+                        suspendCoroutine { done -> decodePicture(bytes) { done.resume(it) } } ?: raster(name, bytes)
+                    }
+                }
                 downloaded[key] = Fetched(loaded.getOrNull()?.takeIf { image != null })
                 pixels.put(key, image)
                 fetching.remove(key)
-                withContext(Dispatchers.Main) {
-                    changed()
-                    if (web && image == null) onWebPictureFailed(key, loaded.exceptionOrNull()?.message ?: "It isn't a picture")
-                }
+                changed()
+                if (web && image == null) onWebPictureFailed(key, loaded.exceptionOrNull()?.message ?: "It isn't a picture")
             }
+            jobs.add(job)
+            job.invokeOnCompletion { jobs.remove(job) }
         }
         return null
+    }
+
+    /** Reads every picture [card] names that isn't here yet, and returns once each is, or couldn't be read. */
+    suspend fun load(card: C) = load(sources(card))
+
+    /** Reads [sources], as [load] reads a card's. */
+    suspend fun load(sources: List<String>) {
+        withContext(ioDispatcher) { sources.forEach(::picture) }
+        jobs.toList().joinAll()
+    }
+
+    /** The picture at [src], once it's read; null when it can't be. */
+    suspend fun pictureOf(src: String): SkiaImage? {
+        load(listOf(src))
+        return picture(src)
     }
 
     /** Pictures that came with an imported card, by the names its sources use. */
@@ -166,7 +178,7 @@ abstract class PictureStore<C>(
     fun isPending(source: String): Boolean = pending.containsKey(source)
 
     /** The file [source] is read from, if it's a file. */
-    fun fileOf(source: String): LocalFile? = if (pending.containsKey(source)) null else paths.fileFor(source, cardDir)
+    fun fileOf(source: String): FilePath? = if (pending.containsKey(source)) null else paths.fileFor(source, cardDir)
 
     /** Whether [source] can be read again from where it came from: not a picture only in memory. */
     open fun canReload(source: String): Boolean = !pending.containsKey(source)
@@ -186,28 +198,44 @@ abstract class PictureStore<C>(
     private fun forget(source: String) {
         downloaded.remove(source)
         pixels.remove(source)
-        forgetStored(source)
+        forgetOwn(source)
     }
 
+    /** The files [card] names that aren't there. */
+    suspend fun missing(sources: List<String>): List<FilePath> =
+        sources.distinct().mapNotNull(::fileOf).filter { files.kind(it) != FileKind.FILE }
+
     /**
-     * Writes the in-memory pictures [card] uses into `<card name>-art` beside [cardFile] and returns the card with its
-     * sources pointing at them by their whole paths. A picture that's already a file is left where it is.
+     * Writes the in-memory pictures [card] uses into `<card name>-art` beside [cardFile], in [to], and returns the card
+     * with its sources pointing at them by their whole paths. A picture that's already a file is left where it is. Where
+     * files don't stay ([filesStay]), each is kept in the card itself.
      */
-    fun writePending(card: C, cardFile: LocalFile): C {
-        val used = sources(card).filter { pending.containsKey(it) }.distinct()
-        if (used.isEmpty()) return card
-        val renames = keepPictures(cardFile, used.associateWith { checkNotNull(pending[it]) }, paths::pathFor)
-        cardDir = cardFile.parentFile
-        return rename(card, renames)
+    suspend fun writePending(card: C, cardFile: FilePath, to: FileStore): C {
+        if (!filesStay) return withPicturesInside(card)
+        val folder = cardFile.sibling("${cardFile.nameWithoutExtension}-art")
+        val renames = pendingOf(card).mapValues { (name, bytes) ->
+            val file = folder.resolve(name)
+            to.write(file, bytes)
+            paths.pathFor(file)
+        }
+        return if (renames.isEmpty()) card else rename(card, renames)
     }
+
+    /** [card] with every picture it has only in memory kept in the card itself, as a data URL. */
+    fun withPendingInside(card: C): C {
+        val renames = pendingOf(card).mapValues { (name, bytes) -> dataUrl(name, bytes) }
+        return if (renames.isEmpty()) card else rename(card, renames)
+    }
+
+    private fun pendingOf(card: C): Map<String, ByteArray> = sources(card).distinct().mapNotNull { name -> pending[name]?.let { name to it } }.toMap()
 
     /**
      * [card] with every picture it has in memory or in a file kept in the card itself, as a data URL, so it opens on any
      * computer and in the browser. Pictures on the web, and the game's own, stay as they are.
      */
-    fun withPicturesInside(card: C): C {
+    suspend fun withPicturesInside(card: C): C {
         val renames = sources(card).distinct().mapNotNull { source ->
-            val bytes = pending[source] ?: fileOf(source)?.takeIf { it.isFile }?.let { runCatching { it.readBytes() }.getOrNull() }
+            val bytes = pending[source] ?: fileOf(source)?.let { runCatching { files.read(it) }.getOrNull() }
             bytes?.let { source to dataUrl(source, it) }
         }.toMap()
         return if (renames.isEmpty()) card else rename(card, renames)

@@ -2,165 +2,72 @@ package com.isycat.cardstudio.kit.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isShiftPressed
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.isycat.cardstudio.kit.platform.plainNumber
-import kotlin.math.abs
+import com.isycat.compose.ditto.ColourPicker
+import com.isycat.compose.ditto.Ditto
+import com.isycat.compose.ditto.Field
+import com.isycat.compose.ditto.Icon
+import com.isycat.compose.ditto.Kind
+import com.isycat.compose.ditto.Limits
+import com.isycat.compose.ditto.Measure
+import com.isycat.compose.ditto.Text
+import com.isycat.compose.ditto.pressable
+import com.isycat.compose.ditto.NumberField as DittoNumberField
 
-// The panels' text fields: plain, numeric and colour, all drawn with the same frame.
+// The panels' text fields: plain, numeric and colour.
 
-/**
- * A one-line text field in the panel's style. [trailing] sits inside the field after the text (a unit, a button).
- * Enter calls [onSubmit]; Escape calls [onCancel] and leaves the field.
- */
+/** A one-line text field, whose text is kept with each letter typed. [trailing] sits at its end. Enter calls [onSubmit]. */
 @Composable
 fun PanelField(
     value: String,
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     placeholder: String? = null,
-    isError: Boolean = false,
-    onSubmit: () -> Unit = {},
-    onCancel: (() -> Unit)? = null,
-    onFocusLost: () -> Unit = {},
+    onSubmit: (() -> Unit)? = null,
     trailing: @Composable RowScope.() -> Unit = {},
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
-    var wasFocused by remember { mutableStateOf(false) }
-    val focusManager = LocalFocusManager.current
-    val colors = MaterialTheme.colorScheme
-    BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
-        singleLine = true,
-        textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
-        cursorBrush = SolidColor(colors.primary),
-        interactionSource = interaction,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { onSubmit() }),
-        modifier =
-        modifier
-            .height(ControlHeight)
-            .textFieldFocus()
-            .onFocusChanged {
-                if (wasFocused && !it.isFocused) onFocusLost()
-                wasFocused = it.isFocused
-            }.onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                when (event.key) {
-                    Key.Enter, Key.NumPadEnter -> {
-                        onSubmit()
-                        true
-                    }
+) = Field(
+    value,
+    onValueChange,
+    LocalControlName.current,
+    modifier.textFieldFocus(),
+    placeholder.orEmpty(),
+    live = true,
+    onEnter = {
+        onSubmit?.invoke()
+        onSubmit != null
+    },
+    trail = trailing,
+)
 
-                    Key.Escape -> {
-                        onCancel?.invoke()
-                        focusManager.clearFocus()
-                        true
-                    }
-
-                    else -> false
-                }
-            },
-        decorationBox = { field ->
-            FieldFrame(focused = focused, isError = isError) {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (value.isEmpty() && placeholder != null) Placeholder(placeholder)
-                    field()
-                }
-                trailing()
-            }
-        },
-    )
-}
-
-/** The outline every field draws: 1dp, 2dp and lavender while focused, red while wrong. */
+/** Small grey text beside a field: how the card prints it. */
 @Composable
-fun FieldFrame(
-    focused: Boolean,
-    isError: Boolean,
-    modifier: Modifier = Modifier,
-    multiLine: Boolean = false,
-    content: @Composable RowScope.() -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    val outline =
-        when {
-            isError -> colors.error
-            focused -> colors.primary
-            else -> colors.outline
-        }
-    Row(
-        modifier
-            .fillMaxWidth()
-            .then(if (multiLine) Modifier.heightIn(min = ControlHeight) else Modifier.height(ControlHeight))
-            .border(if (focused || isError) 2.dp else 1.dp, outline, ControlShape)
-            .padding(start = 12.dp, end = 10.dp, top = if (multiLine) 6.dp else 0.dp, bottom = if (multiLine) 6.dp else 0.dp),
-        verticalAlignment = if (multiLine) Alignment.Top else Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        content = content,
-    )
-}
-
-@Composable
-fun Placeholder(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
-}
-
-/** Small grey text inside a field, after what's typed: a unit, or how the card prints it. */
-@Composable
-fun FieldNote(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = color, maxLines = 1)
-}
+fun FieldNote(text: String, color: Color = Ditto.colors.onSurfaceVariant) = Text(text, color = color)
 
 /**
- * A number typed in a field: shown with [decimals] places and [unit] after it, applied as it's typed when it reads and
- * lies in [range]. The arrow keys step it by [step] (ten steps with Shift). Anything else is put back on leaving.
+ * A number, typed, dragged sideways or stepped with the arrow keys, kept within [range], with [unit] after it. [axis] marks
+ * its left edge, for a place across or down.
  */
 @Composable
 fun NumberField(
@@ -171,79 +78,110 @@ fun NumberField(
     range: ClosedFloatingPointRange<Double> = -1e6..1e6,
     decimals: Int = 0,
     step: Double = 1.0,
-) {
-    val shown = value.shown(decimals)
-    var text by remember { mutableStateOf(shown) }
-    // Outside changes (a drag, an undo) replace the text unless it already says the same thing.
-    LaunchedEffect(value) { if (text.toDoubleOrNull()?.let { abs(it - value) < 1e-9 } != true) text = shown }
-    val typed = text.trim().replace(',', '.').toDoubleOrNull()
-    val valid = typed != null && typed in range
-    val current by rememberUpdatedState(value)
-    PanelField(
-        value = text,
-        onValueChange = {
-            text = it
-            it.trim().replace(',', '.').toDoubleOrNull()?.takeIf { v -> v in range }?.let(onChange)
-        },
-        modifier =
-        modifier.onPreviewKeyEvent { event ->
-            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-            val by =
-                when (event.key) {
-                    Key.DirectionUp -> step
-                    Key.DirectionDown -> -step
-                    else -> return@onPreviewKeyEvent false
-                } * (if (event.isShiftPressed) SHIFT_STEPS else 1.0)
-            val next = (current + by).coerceIn(range.start, range.endInclusive)
-            text = next.shown(decimals)
-            onChange(next)
-            true
-        },
-        isError = !valid,
-        onSubmit = { text = shown },
-        onCancel = { text = shown },
-        onFocusLost = { text = shown },
-    ) { unit?.let { FieldNote(it) } }
+    axis: Color = Color.Unspecified,
+    steppers: Boolean = false,
+) = Number(value, onChange, modifier, unit, Limits(range.start, range.endInclusive, fills = false), decimals, step, axis, steppers)
+
+/** A number in [range] that fills its field as far as it is along it, in [unit], shown [shownScale] times over: a 0-1 opacity as 0-100 %. */
+@Composable
+fun SliderField(
+    value: Double,
+    onChange: (Double) -> Unit,
+    range: ClosedFloatingPointRange<Double>,
+    modifier: Modifier = Modifier,
+    unit: String? = null,
+    shownScale: Double = 1.0,
+    decimals: Int = 0,
+) = Number(
+    value * shownScale,
+    { onChange(it / shownScale) },
+    modifier.fillMaxWidth(),
+    unit,
+    Limits(range.start * shownScale, range.endInclusive * shownScale),
+    decimals,
+)
+
+@Composable
+private fun Number(
+    value: Double,
+    onChange: (Double) -> Unit,
+    modifier: Modifier,
+    unit: String?,
+    limits: Limits,
+    decimals: Int,
+    step: Double = 1.0,
+    axis: Color = Color.Unspecified,
+    steppers: Boolean = false,
+) = DittoNumberField(
+    value.shown(decimals).toDouble(),
+    onChange,
+    LocalControlName.current,
+    modifier.textFieldFocus(),
+    unit?.let(::measureOf),
+    onLive = onChange,
+    limits = limits,
+    step = step,
+    decimals = decimals,
+    axis = axis,
+    steppers = steppers,
+)
+
+private fun measureOf(unit: String): Measure = when (unit) {
+    "%" -> Measure.Percent
+    "\u00b0" -> Measure.Degrees
+    else -> Measure(unit, Kind.Other)
 }
 
-private const val SHIFT_STEPS = 10.0
-
 /** [this] with at most [decimals] places and no needless trailing zeros. */
-fun Double.shown(decimals: Int): String = plainNumber(this, decimals).let { if (it == "-0") "0" else it }
+fun Double.shown(decimals: Int): String = plainNumber(this, decimals)
 
-/**
- * A colour typed as `#RRGGBB` (or `#RRGGBBAA`), with a swatch of it; empty for [emptyLabel] (the design's own).
- * Applied once it reads as a colour.
- */
+/** A colour, `#RRGGBB` or `#RRGGBBAA`, picked in a popup; null, which reads as [emptyLabel], is the design's own. */
 @Composable
 fun ColorField(value: String?, onChange: (String?) -> Unit, modifier: Modifier = Modifier, emptyLabel: String = "Design's own") {
-    var text by remember { mutableStateOf(value.orEmpty()) }
-    LaunchedEffect(value) { if (normaliseColor(text) != value) text = value.orEmpty() }
-    val parsed = parseColor(text)
-    PanelField(
-        value = text,
-        onValueChange = {
-            text = it
-            when {
-                it.isBlank() -> onChange(null)
-                parseColor(it) != null -> onChange(normaliseColor(it))
+    var open by remember { mutableStateOf(false) }
+    val color = value?.let(::parseColor)
+    val name = LocalControlName.current
+    Box(modifier) {
+        Row(
+            Modifier.fillMaxWidth().height(ControlHeight)
+                .pressable(RoundedCornerShape(Ditto.sizes.fieldRadius), ground = Ditto.colors.well) { open = !open }
+                .semantics { contentDescription = name }
+                .padding(horizontal = Ditto.sizes.fieldPadding),
+            Arrangement.spacedBy(Ditto.sizes.gap),
+            Alignment.CenterVertically,
+        ) {
+            if (color != null) Swatch(color)
+            Text(value ?: emptyLabel, Modifier.weight(1f), color = if (value == null) Ditto.colors.onSurfaceVariant else Ditto.ink)
+            Icon(OpensList, null, size = Ditto.sizes.smallIcon)
+        }
+        if (open) {
+            PopupMenu({ open = false }) {
+                ColourPicker(color ?: Color.White, { onChange(it.written()) }, opacity = true)
+                if (value != null) {
+                    SmallTextButton(emptyLabel, KitIcons.Restart) {
+                        onChange(null)
+                        open = false
+                    }
+                }
             }
-        },
-        modifier = modifier,
-        placeholder = emptyLabel,
-        isError = text.isNotBlank() && parsed == null,
-        onFocusLost = { text = value.orEmpty() },
-    ) {
-        if (parsed != null) {
-            Box(
-                Modifier
-                    .size(18.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(parsed)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(4.dp)),
-            )
         }
     }
+}
+
+@Composable
+private fun Swatch(color: Color) {
+    val shape = RoundedCornerShape(SWATCH_CORNER)
+    Box(Modifier.size(SWATCH).clip(shape).background(color).border(1.dp, Ditto.colors.outlineVariant, shape))
+}
+
+private val SWATCH = 16.dp
+private val SWATCH_CORNER = 4.dp
+
+// As a card's file has it: the opacity last, and only where it isn't whole.
+private fun Color.written(): String {
+    val argb = toArgb().toUInt().toString(HEX).padStart(RGBA_DIGITS, '0').uppercase()
+    val opacity = argb.take(2)
+    return "#" + argb.drop(2) + if (opacity == "FF") "" else opacity
 }
 
 /** `#rgb`, `#rrggbb` or `#rrggbbaa` (the `#` optional) as a colour, or null. */

@@ -1,95 +1,41 @@
 package com.isycat.cardstudio.kit.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
-import com.isycat.compose.components.ClassicButtonDefaults
+import com.isycat.compose.ditto.Choice
+import com.isycat.compose.ditto.Ditto
+import com.isycat.compose.ditto.DittoIcons
+import com.isycat.compose.ditto.Icon
+import com.isycat.compose.ditto.MenuEntry
+import com.isycat.compose.ditto.MenuItem
+import com.isycat.compose.ditto.Option
+import com.isycat.compose.ditto.SegmentedChoice
+import com.isycat.compose.ditto.SelectField
+import com.isycat.compose.ditto.Text
+import com.isycat.compose.ditto.pressable
+import com.isycat.compose.ditto.SwitchRow as DittoSwitchRow
 
-// The panels' choices: segmented pills, dropdown pickers and switches.
+// The panels' choices: segments, lists, switches and print layers.
 
-/** A choice between a few options, as one pill split into segments; the chosen one is filled. */
+/** A choice between a few options side by side. */
 @Composable
-fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        modifier
-            .fillMaxWidth()
-            .height(ControlHeight)
-            .clip(ControlShape)
-            .border(1.dp, colors.outline, ControlShape)
-            .selectableGroup(),
-    ) {
-        options.forEachIndexed { index, (option, label) ->
-            if (index > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(colors.outline))
-            val chosen = option == selected
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .background(if (chosen) colors.secondaryContainer else Color.Transparent)
-                    .selectable(selected = chosen, role = Role.RadioButton, onClick = { onSelect(option) })
-                    .padding(horizontal = 6.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    label,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (chosen) colors.onSecondaryContainer else colors.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
+fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) =
+    SegmentedChoice(options.map { (value, name) -> Choice(value, name) }, selected, onSelect, modifier, fill = true)
 
-/** One choice in a [Picker]: its [label], an optional [detail] line under it in the menu, and an optional [icon]. */
+/** One choice in a [Picker]: its [label], an optional [detail] beside it in the list, and an optional [icon]. */
 class PickOption<T>(val value: T, val label: String, val detail: String? = null, val icon: (@Composable () -> Unit)? = null)
 
-/**
- * compose-lib's dropdown as cardSTUDIO's panels style it (the same height, corners and text), with an icon beside each
- * choice where it has one (type symbols) and a smaller line under it in the menu ([PickOption.detail]).
- */
+/** A choice from a list, with an icon beside each choice where it has one (type symbols). */
 @Composable
 fun <T> Picker(
     options: List<PickOption<T>>,
@@ -98,122 +44,83 @@ fun <T> Picker(
     modifier: Modifier = Modifier,
     placeholder: String = "Choose",
     enabled: Boolean = true,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    var width by remember { mutableStateOf(0.dp) }
-    val density = LocalDensity.current
-    val current = options.firstOrNull { it.value == selected }
-    val colors = MaterialTheme.colorScheme
-    val anyIcons = options.any { it.icon != null }
-    Box(modifier.height(ControlHeight).onSizeChanged { width = with(density) { it.width.toDp() } }) {
-        OutlinedButton(
-            onClick = { expanded = true },
-            enabled = enabled,
-            colors = ClassicButtonDefaults.outlinedButtonColors(contentColor = colors.onSurface),
-            border = ClassicButtonDefaults.outlinedButtonBorder(enabled),
-            contentPadding = PaddingValues(start = 12.dp, end = 6.dp),
-            shape = ControlShape,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            current?.icon?.let {
-                Box(Modifier.size(ControlIconSize), contentAlignment = Alignment.Center) { it() }
-                Spacer(Modifier.width(8.dp))
-            }
-            Text(
-                current?.label ?: placeholder,
-                Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (current == null) colors.onSurfaceVariant else colors.onSurface,
-            )
-            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-        }
-        // As wide as its longest choice, and at least as wide as the picker, so the menu lines up under it.
-        PopupMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = Modifier.pickerMenu(width)) {
-            PickerMenuItems(options, selected) {
-                expanded = false
-                onSelect(it)
-            }
-        }
-    }
+) = SelectField(
+    options.map { Option(it.value, it.label, detail = it.detail.orEmpty(), picture = it.icon) },
+    selected,
+    onSelect,
+    LocalControlName.current,
+    modifier,
+    placeholder,
+    enabled,
+)
+
+/** [options] as a menu's entries, the [selected] one ticked. */
+internal fun <T> pickEntries(options: List<PickOption<T>>, selected: T, onSelect: (T) -> Unit): List<MenuEntry> = options.map { option ->
+    MenuItem(option.label, checked = option.value == selected, picture = option.icon, detail = option.detail.orEmpty()) { onSelect(option.value) }
 }
 
-/**
- * A picker's choices as menu entries, each with its icon where any has one, its smaller [PickOption.detail] line, and a
- * tick on the chosen one: what a [Picker]'s menu holds, and what a field's menu on the card holds too. Each entry is as
- * wide as the menu ([pickerMenu] sizes it to the widest), and a label wider than the widest menu ends with an ellipsis.
- *
- * The entries are rows of the kit's own rather than Material's menu items, which are never wider than 280 dp: a long
- * label ("Special Illustration Rare") was cut at that, or by a width measured apart from the entry.
- */
+/** An on/off setting: its label, and a switch at the right, with [hint] under them. */
 @Composable
-fun <T> ColumnScope.PickerMenuItems(options: List<PickOption<T>>, selected: T, onSelect: (T) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val anyIcons = options.any { it.icon != null }
-    options.forEach { option ->
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = PickerEntryHeight)
-                .clickable { onSelect(option.value) }
-                .padding(horizontal = PickerEntryPadding),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (anyIcons) {
-                Box(Modifier.size(PickerIconSize), contentAlignment = Alignment.Center) { option.icon?.invoke() }
-                Spacer(Modifier.width(PickerEntryPadding))
-            }
-            Column(Modifier.weight(1f)) {
-                Text(option.label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                option.detail?.let {
-                    Text(
-                        it,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            Spacer(Modifier.width(PickerEntryPadding))
-            Box(Modifier.size(PickerTickSize)) {
-                if (option.value == selected) Icon(Icons.Default.Check, null, tint = colors.primary)
-            }
-        }
-    }
-}
+fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, hint: String? = null) =
+    DittoSwitchRow(label, checked, onChange, modifier, about = hint.orEmpty())
 
-/**
- * A picker's menu: as wide as its widest entry ([PickerMenuItems] laid out, not measured apart), at least [min] and at
- * most [MenuMaxWidth].
- */
-fun Modifier.pickerMenu(min: Dp): Modifier = widthIn(min = min, max = maxOf(min, MenuMaxWidth))
-
-/** The widest a picker's menu grows to fit its choices: the side panel's width. */
-val MenuMaxWidth = RightPanelWidth
-
-// A menu entry as Material's menu items have it: its least height, the padding at its ends and between its parts, and
-// the size of its icon and its tick.
-private val PickerEntryHeight = 48.dp
-private val PickerEntryPadding = 12.dp
-private val PickerIconSize = 20.dp
-private val PickerTickSize = 18.dp
-
-/** An on/off setting: its label, and a switch at the right. */
+/** [SwitchRow] with [onChange] last, for a trailing lambda. */
 @Composable
-fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, hint: String? = null) {
-    Row(modifier.fillMaxWidth().heightIn(min = ControlHeight), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            hint?.let { Hint(it) }
-        }
-        Switch(checked = checked, onCheckedChange = onChange)
-    }
-}
-
-/** [SwitchRow] with [onChange] last, for a trailing lambda: the label left, the switch at the right. */
-@Composable
-fun SwitchSetting(label: String, checked: Boolean, hint: String? = null, onChange: (Boolean) -> Unit) {
+fun SwitchSetting(label: String, checked: Boolean, hint: String? = null, onChange: (Boolean) -> Unit) =
     SwitchRow(label, checked, onChange, hint = hint)
+
+/** The design's own setting, on, or off, for something the design may or may not have (an outline, a shadow). */
+@Composable
+fun DesignOnOff(value: Boolean?, modifier: Modifier = Modifier, onChange: (Boolean?) -> Unit) =
+    Segmented(listOf(null to "Design's", true to "On", false to "Off"), value, onChange, modifier)
+
+/** One part of the card in [PrintLayersGroup]: its [part] id, its [label], the print layers it's on, and whether that differs from its default. */
+class PrintLayerRow(val part: String, val label: String, val tags: List<String>, val changed: Boolean)
+
+/**
+ * The Print layers group: under [hint], one row per part of the card, with a toggle for each of [layerTags]. A row
+ * that differs from its default is marked with [ChangedDot]; using a row's toggles picks its part in the preview.
+ */
+@Composable
+fun PrintLayersGroup(
+    rows: List<PrintLayerRow>,
+    layerTags: List<String>,
+    hint: String,
+    onToggle: (row: PrintLayerRow, tag: String) -> Unit,
+) {
+    GroupTitle("Print layers")
+    Hint(hint)
+    rows.forEach { row ->
+        Row(Modifier.selectsPart(row.part), Arrangement.spacedBy(Ditto.sizes.gap), Alignment.CenterVertically) {
+            Row(Modifier.weight(1f), Arrangement.spacedBy(Ditto.sizes.gap), Alignment.CenterVertically) {
+                if (row.changed) ChangedDot()
+                Text(row.label, color = Ditto.colors.onSurfaceVariant)
+            }
+            layerTags.forEach { tag -> TagToggle(tag, tag in row.tags) { onToggle(row, tag) } }
+        }
+    }
 }
+
+/** [tags] with [tag] switched on or off, in the order of [layerTags]. */
+fun toggled(tags: List<String>, tag: String, layerTags: List<String>): List<String> = layerTags.filter { (it == tag) != (it in tags) }
+
+/** A print layer tag that's on (filled, ticked) or off, pressed to switch. */
+@Composable
+fun TagToggle(tag: String, on: Boolean, onClick: () -> Unit) {
+    val colors = Ditto.colors
+    val ink = if (on) colors.onSecondaryContainer else colors.onSurfaceVariant
+    Row(
+        Modifier.widthIn(min = TAG_WIDTH).height(ControlHeight)
+            .pressable(ControlShape, role = Role.Checkbox, ground = if (on) colors.secondaryContainer else Ditto.raised, onClick = onClick)
+            .semantics { toggleableState = ToggleableState(on) },
+        Arrangement.spacedBy(TAG_GAP, Alignment.CenterHorizontally),
+        Alignment.CenterVertically,
+    ) {
+        if (on) Icon(DittoIcons.Check, null, size = TAG_TICK, tint = ink)
+        Text(tag, style = Ditto.type.label, color = ink)
+    }
+}
+
+private val TAG_WIDTH = 70.dp
+private val TAG_GAP = 4.dp
+private val TAG_TICK = 14.dp

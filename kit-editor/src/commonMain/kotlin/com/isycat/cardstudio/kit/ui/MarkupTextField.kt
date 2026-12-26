@@ -1,22 +1,15 @@
 package com.isycat.cardstudio.kit.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,7 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
@@ -38,7 +30,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.takeOrElse
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -59,6 +50,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -67,6 +60,10 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.isycat.cardstudio.kit.text.MarkupPart
+import com.isycat.compose.ditto.AreaFrame
+import com.isycat.compose.ditto.Ditto
+import com.isycat.compose.ditto.FieldButton
+import com.isycat.compose.ditto.Text
 
 /**
  * A text field for card text with icon markup, edited in place: tokens like `[psychic]`, `{T}` and `[2/blue]` show as
@@ -98,9 +95,9 @@ fun MarkupTextField(
     suggest: ((text: String, caret: Int) -> List<Suggestion>)? = null,
     onSubmit: () -> Unit = {},
     onFocusLost: () -> Unit = {},
-    trailing: @Composable RowScope.() -> Unit = {},
 ) {
-    val colors = MaterialTheme.colorScheme
+    val colors = Ditto.colors
+    val name = LocalControlName.current
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     var wasFocused by remember { mutableStateOf(false) }
@@ -122,7 +119,7 @@ fun MarkupTextField(
     // An icon pressed, to be selected once the field has placed its caret for the click.
     var pressedIcon by remember { mutableStateOf<TextRange?>(null) }
     val lines = if (layout.iconsOnly) IconsOnlyLines else IconLines
-    val textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface, lineHeightStyle = lines)
+    val textStyle = Ditto.type.body.copy(color = colors.onSurface, lineHeightStyle = lines)
     val iconSize = (textStyle.fontSize.value * ICON_SCALE).sp
     val textColor = colors.onSurface
 
@@ -177,6 +174,7 @@ fun MarkupTextField(
             fieldModifier
                 .focusRequester(focusRequester)
                 .textFieldFocus()
+                .semantics { contentDescription = name }
                 .onFocusChanged {
                     if (wasFocused && !it.isFocused) onFocusLost()
                     wasFocused = it.isFocused
@@ -207,20 +205,21 @@ fun MarkupTextField(
                     SuggestionMenu(offered, highlighted, fieldWidth, ::accept, { closedAt = field.text }) {
                         IconText(it, icons, parse, printed, maxLines = 2)
                     }
-                    FieldFrame(focused = focused, isError = false, multiLine = true) {
-                        Box(Modifier.weight(1f), contentAlignment = Alignment.TopStart) {
-                            if (value.isEmpty() && placeholder != null) Placeholder(placeholder)
-                            Box(
-                                Modifier
-                                    .drawWithContent {
-                                        drawContent()
-                                        textLayout?.let { drawIcons(layout, it, textColor) }
-                                    }.iconClicks(layout, { textLayout }) { pressedIcon = it }
-                                    .pointerHoverIcon(PointerIcon.Text),
-                            ) { inner() }
+                    AreaFrame(focused, least = if (singleLine) 1 else 2) {
+                        Row {
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.TopStart) {
+                                if (value.isEmpty() && placeholder != null) Text(placeholder, color = colors.onSurfaceVariant)
+                                Box(
+                                    Modifier
+                                        .drawWithContent {
+                                            drawContent()
+                                            textLayout?.let { drawIcons(layout, it, textColor) }
+                                        }.iconClicks(layout, { textLayout }) { pressedIcon = it }
+                                        .pointerHoverIcon(PointerIcon.Text),
+                                ) { inner() }
+                            }
+                            if (picker != null && !pickerInline) SymbolButton(picker) { insert(picker, it) }
                         }
-                        trailing()
-                        if (picker != null && !pickerInline) SymbolButton(picker) { insert(picker, it) }
                     }
                 }
             },
@@ -253,7 +252,7 @@ private const val ICON_SCALE = 1.2f
 /**
  * The fields' lines. Icon blanks are set larger than the text ([ICON_SCALE]), and Skia from skiko 0.150 places every run of
  * a line by the line's alignment, so the alignment decides how much a line with an icon grows. These keep the lines the
- * height they had before: a line mixing text and icons at 0.52 matches at 100-200%, 250% and 300% display scale (Material's
+ * height they had before: a line mixing text and icons at 0.52 matches at 100-200%, 250% and 300% display scale (the
  * centred 0.5 was a pixel taller at 125%; neither matches 225%), and a line of icons alone, aligned proportionally, is a
  * text line's height at every scale.
  */
@@ -271,32 +270,31 @@ fun IconText(
     parse: (String) -> List<MarkupPart>,
     printed: (String, Int) -> Char = { t, i -> t[i] },
     modifier: Modifier = Modifier,
-    style: TextStyle = MaterialTheme.typography.bodyMedium,
+    style: TextStyle = Ditto.type.body,
     maxLines: Int = Int.MAX_VALUE,
 ) {
     val layout = remember(text, icons) { IconLayout(text, null, icons, parse, printed) }
     var textLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    val color = style.color.takeOrElse { LocalContentColor.current }
+    val color = style.color.takeOrElse { Ditto.ink }
     Text(
-        layout.annotated((style.fontSize.value * ICON_SCALE).sp, MaterialTheme.colorScheme.primary),
+        layout.annotated((style.fontSize.value * ICON_SCALE).sp, Ditto.colors.primary),
         modifier.drawWithContent {
             drawContent()
             textLayout?.let { drawIcons(layout, it, color) }
         },
         style = style,
-        maxLines = maxLines,
-        onTextLayout = { textLayout = it },
+        lines = maxLines,
+        onLayout = { textLayout = it },
     )
 }
 
 /**
- * The button a [MarkupTextField] shows to insert symbols: [label] as its tooltip and [icon] on it. [menu] lists what it
- * inserts (built from [SymbolMenu] and its groups), calling its argument with the text to put in at the caret. A
- * [spaced] picker's words (a type's name, typed without brackets) get a space from a word beside them.
+ * The button a [MarkupTextField] shows to insert symbols: [label] is its tooltip. [menu] lists what it inserts (built from
+ * [SymbolMenu] and its groups), calling its argument with the text to put in at the caret. A [spaced] picker's words (a
+ * type's name, typed without brackets) get a space from a word beside them.
  */
 class SymbolPicker(
     val label: String,
-    val icon: ImageVector,
     val spaced: Boolean = false,
     val menu: @Composable (onPick: (String) -> Unit) -> Unit,
 )
@@ -304,28 +302,20 @@ class SymbolPicker(
 @Composable
 private fun SymbolButton(picker: SymbolPicker, onInsert: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Box(Modifier.size(20.dp)) {
-        Hover(picker.label) {
-            Icon(
-                picker.icon,
-                picker.label,
-                Modifier
-                    .size(20.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .clickable { open = true }
-                    .pointerHoverIcon(PointerIcon.Hand)
-                    .padding(1.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        PopupMenu(expanded = open, onDismissRequest = { open = false }) {
-            picker.menu { token ->
-                open = false
-                onInsert(token)
+    Box {
+        FieldButton(KitIcons.Symbol, picker.label, size = SYMBOL_ICON) { open = !open }
+        if (open) {
+            PopupMenu({ open = false }) {
+                picker.menu { token ->
+                    open = false
+                    onInsert(token)
+                }
             }
         }
     }
 }
+
+private val SYMBOL_ICON = 16.dp
 
 private fun KeyEvent.isEnter(): Boolean = key == Key.Enter || key == Key.NumPadEnter
 

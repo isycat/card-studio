@@ -4,95 +4,64 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.isycat.cardstudio.kit.card.CardFiles
-import com.isycat.cardstudio.kit.io.LocalFile
-import com.isycat.cardstudio.kit.io.absoluteFile
-import com.isycat.cardstudio.kit.io.nameWithoutExtension
-import com.isycat.cardstudio.kit.io.parentFile
 import com.isycat.cardstudio.kit.ui.PreviewEditing
 import com.isycat.cardstudio.kit.ui.ShownLayers
+import com.isycat.editormodule.extension.DocumentSnapshot
+import toolkit.files.FilePath
+import toolkit.files.FileStore
 
 /**
- * One of the cards open in a [CardDocument], with what's its own: its [file], whether it's saved, whether it's [fresh],
- * and its undo history. [id] tells it from the others for as long as it's open.
+ * What a card document opens with: the [card], its [file] (for one never saved, where Save would put it), whether it's
+ * [untitled], and whether there's nothing to save until it's edited ([saved]), as when it's as its file has it. [pictures] came with an
+ * imported card, by the names its sources use.
  */
-class OpenCard<C : Any> internal constructor(val id: String) {
-    /** The card, or null before one is started or opened in its place. */
-    var card by mutableStateOf<C?>(null)
-        internal set
-
-    /** The card's file, once it's been opened from or saved to one. */
-    var file by mutableStateOf<LocalFile?>(null)
-        internal set
-
-    /** The card as last saved or opened; anything else is unsaved work. */
-    internal var saved by mutableStateOf<C?>(null)
-
-    val dirty: Boolean get() = card != null && card != saved
-
-    /** See [CardDocument.fresh]. */
-    var fresh by mutableStateOf(false)
-
-    /** The card's name for titles and lists: its file's name, or "Untitled card" before it has one. */
-    val title: String get() = file?.nameWithoutExtension ?: CardDocument.UNTITLED
-
-    internal val history = History<C>()
-
-    /** Whether a card opened now can take this one's place, as nothing would be lost: none yet, or a fresh one. */
-    internal val untouched: Boolean get() = card == null || fresh
-}
+class CardStart<C : Any>(
+    val card: C,
+    val file: FilePath,
+    val untitled: Boolean,
+    val saved: Boolean = !untitled,
+    val pictures: Map<String, ByteArray> = emptyMap(),
+)
 
 /**
- * The cards open in the editor, each a document of its own ([cards]), and the one being edited, in [front]: everything
- * about it that isn't the card itself, its file, whether it's saved, undo and redo, which part is picked, and the
- * pictures the cards use ([pictures]). The members that don't name a card act on the one in front. Starting a card
- * always opens it beside the others; opening one takes the place of an untouched one in front. Edits go through [edit] so
- * they can be undone;
- * typing in one field within a moment is one undo step. Cards are read and written with the game's [files].
+ * The card open in one tab: everything about it that isn't the card itself, its file, whether it's saved, undo and redo,
+ * which part is picked, and the pictures it uses ([pictures]). Edits go through [edit] so they can be undone; typing in
+ * one field within a moment is one undo step. The card is read and written with the game's [files].
  */
-@Suppress("TooManyFunctions") // One holder for the open cards' state and what's done to them, as the editor's menus offer it.
-open class CardDocument<C : Any>(val prefs: PluginPrefs, val pictures: PictureStore<C>, val files: CardFiles<C>) {
-    private var opened = 0
+@Suppress("TooManyFunctions") // One holder for the open card's state and what's done to it, as the editor's menus offer it.
+open class CardDocument<C : Any>(start: CardStart<C>, val pictures: PictureStore<C>, val files: CardFiles<C>) {
+    /** Undo and redo, which also hold the card. */
+    val history = History(start.card, start.card.takeIf { start.saved })
 
-    private fun another() = OpenCard<C>("card-${++opened}")
-
-    /** The cards open, in the order they were opened. There's always one, though it may have no card yet. */
-    var cards by mutableStateOf(listOf(another()))
-        private set
-
-    /** The card being edited, one of [cards]. */
-    var front by mutableStateOf(cards.single())
-        private set
-
-    /** The card in front, or null before one is started or opened. */
-    val card: C? get() = front.card
+    /** The card. */
+    val card: C get() = history.state
 
     /**
      * The card the panels and the preview show, which [edit] changes unless asked to change the whole card: [card] by
      * default. A game whose cards have faces gives the face shown.
      */
-    open val shown: C? get() = card
+    open val shown: C get() = card
 
-    /** The card in front's file, once it's been opened from or saved to one. */
-    val file: LocalFile? get() = front.file
+    /** The card's file; for one never saved ([untitled]), where Save would put it. */
+    var file by mutableStateOf(start.file)
+        private set
 
-    /** Whether the card in front has unsaved work. */
-    val dirty: Boolean get() = front.dirty
+    var untitled by mutableStateOf(start.untitled)
+        private set
 
-    /** Whether any card open has unsaved work. */
-    val anyDirty: Boolean get() = cards.any { it.dirty }
+    /** Whether the card has unsaved work. */
+    val dirty: Boolean get() = card != history.saved
 
-    /**
-     * True while the card in front is the blank one the editor starts with and nothing has been done to it yet: the
-     * preview offers to open a card over it until it's edited, opened over or started on.
-     */
-    var fresh: Boolean
-        get() = front.fresh
-        set(value) {
-            front.fresh = value
-        }
+    /** The card's name for titles: its file's name, or "Untitled card" before it has one. */
+    val title: String get() = if (untitled) UNTITLED else file.nameWithoutExtension
 
-    /** The card in front's name for titles and lists: its file's name, or "Untitled card" before it has one. */
-    val title: String get() = front.title
+    /** The folder pictures and relative paths are read from: the card's file's. */
+    val folder: FilePath? get() = if (untitled) null else file.parent
+
+    init {
+        pictures.cardDir = folder
+        if (start.pictures.isNotEmpty()) pictures.adopt(start.pictures)
+    }
 
     /**
      * The part picked in the preview, or whose field has focus, as the scene names it: an element's id (`name`), or
@@ -102,14 +71,11 @@ open class CardDocument<C : Any>(val prefs: PluginPrefs, val pictures: PictureSt
 
     /**
      * The field being edited on the card itself, where the game's preview offers that: clicking the name on the card
-     * types the name there. It goes away with the card it belongs to.
+     * types the name there.
      */
     val onCard = PreviewEditing()
 
-    /**
-     * What the preview shows (the card, its print layers), picked from its layer menu. Kept here rather than in the
-     * preview, so a change of layout (a narrow window) that builds the preview again doesn't reset it.
-     */
+    /** What the preview shows (the card, its print layers), picked from its layer menu. */
     var shownLayers by mutableStateOf(ShownLayers())
 
     /**
@@ -119,103 +85,38 @@ open class CardDocument<C : Any>(val prefs: PluginPrefs, val pictures: PictureSt
     var focusRequest by mutableStateOf<FocusRequest?>(null)
         private set
 
-    val canUndo: Boolean get() = front.history.canUndo
-    val undoDepth: Int get() = front.history.undoDepth
-
-    /** The name of the step undo would take back for the card in front, as Undo shows it; null with nothing to undo. */
-    val undoName: String? get() = front.history.undoName
-    val canRedo: Boolean get() = front.history.canRedo
-
     /**
-     * Starts [card] as new, unsaved work, in front: always beside the other cards, even a [fresh] one, as asking for a new
-     * card asks for one more. Only while there's no card (none yet, or the last one closed) does it take that empty
-     * place. A [blank] card is the one the editor starts with: it's [fresh], with nothing to save until it's edited.
+     * The card as it stands, to write to any file. Pictures that only exist in memory (pasted or imported) are written
+     * beside it first, in `<card>-art`, and the card then refers to them by path; where files don't stay (the browser),
+     * they're kept in the card itself.
      */
-    fun newCard(card: C, blank: Boolean = false) {
-        place(card, null, saved = card.takeIf { blank }, reuse = front.card == null)
-        fresh = blank
-    }
+    fun snapshot(): DocumentSnapshot = Snapshot(card)
 
-    /**
-     * Opens the card in [file] in front, beside the others or in place of the one in front while that's untouched (none
-     * yet, or [fresh]), or brings it to the front when it's open already. Fails with the reason when it can't be read.
-     */
-    fun open(file: LocalFile): Result<Unit> = runCatching {
-        val whole = file.absoluteFile
-        val dir = whole.parentFile
-        cards.firstOrNull { it.file == whole }?.let { return@runCatching show(it.id) }
-        val card = files.read(file).let { if (dir != null) files.withWholePaths(it, dir) else it }
-        place(card, whole, saved = card, reuse = front.untouched)
-        prefs.rememberCard(file)
-        prefs.cardDir = dir
-    }
+    private inner class Snapshot(private val taken: C) : DocumentSnapshot {
+        private var written = taken
 
-    /**
-     * Opens an imported card as new, unsaved work, as [open] places a card, with any pictures it carried waiting to be
-     * saved beside it.
-     */
-    fun openImported(card: C, images: Map<String, ByteArray>) {
-        pictures.adopt(images)
-        place(card, null, saved = null, reuse = front.untouched)
-    }
-
-    /** Brings the card [id], one of [cards], to the front. */
-    fun show(id: String) {
-        val open = cards.first { it.id == id }
-        if (open === front) return
-        front = open
-        broughtToFront()
-    }
-
-    /**
-     * Closes the card [id] without asking (the caller asks about unsaved work first). The card after it comes to the
-     * front if it was there, or the one before when it was last; closing the only one leaves none in its place.
-     */
-    fun close(id: String) {
-        val open = cards.firstOrNull { it.id == id } ?: return
-        val at = cards.indexOf(open)
-        val rest = cards - open
-        cards = rest.ifEmpty { listOf(another()) }
-        if (open === front) {
-            front = cards[at.coerceAtMost(cards.lastIndex)]
-            broughtToFront()
+        override suspend fun write(files: FileStore, file: FilePath) {
+            written = pictures.writePending(taken, file, files)
+            files.write(file, this@CardDocument.files.encode(written).encodeToByteArray())
         }
-    }
 
-    /**
-     * Saves the card in front to [target] (or its own file): pictures that only exist in memory (pasted or imported)
-     * are written beside it first, in `<card>-art`, and the card then refers to them by path.
-     */
-    fun save(target: LocalFile? = file): Result<LocalFile> = save(front, target)
-
-    /** Saves [open], one of [cards], to [target] (or its own file), as [save] saves the card in front. */
-    fun save(open: OpenCard<C>, target: LocalFile? = open.file): Result<LocalFile> = runCatching {
-        val card = checkNotNull(open.card) { "There's no card to save" }
-        val destination = checkNotNull(target) { "Choose where to save the card" }.absoluteFile
-        val withFiles = pictures.writePending(card, destination)
-        files.write(withFiles, destination)
-        if (withFiles != card) {
+        override fun savedAs(file: FilePath) {
+            val renames = pictures.sources(taken).zip(pictures.sources(written)).filter { (old, new) -> old != new }.toMap()
             // Undoing past the save must not bring back sources that only existed in memory.
-            val renames = pictures.sources(card).zip(pictures.sources(withFiles)).filter { (old, new) -> old != new }.toMap()
-            open.history.rewrite { pictures.rename(it, renames) }
+            history.saved(written) { if (renames.isEmpty()) it else pictures.rename(it, renames) }
+            this@CardDocument.file = file
+            untitled = false
+            pictures.cardDir = file.parent
         }
-        open.card = withFiles
-        open.saved = withFiles
-        open.file = destination
-        if (open === front) pictures.cardDir = destination.parentFile
-        prefs.rememberCard(destination)
-        prefs.cardDir = destination.parentFile
-        destination
     }
 
-    /**
-     * Writes a copy of the card to [target], its pictures kept inside it ([PictureStore.withPicturesInside]), to share:
-     * the card's own file, and what's saved, stay as they are.
-     */
-    fun exportCopy(target: LocalFile): Result<LocalFile> = runCatching {
-        val card = checkNotNull(card) { "There's no card to export" }
-        files.write(pictures.withPicturesInside(card), target)
-        target
+    /** The card as it stands with its pasted pictures inside it, for the copy kept against a crash. */
+    fun crashCopy(): DocumentSnapshot = object : DocumentSnapshot {
+        private val text = files.encode(pictures.withPendingInside(card))
+
+        override suspend fun write(files: FileStore, file: FilePath) = files.write(file, text.encodeToByteArray())
+
+        override fun savedAs(file: FilePath) = Unit
     }
 
     /**
@@ -224,13 +125,8 @@ open class CardDocument<C : Any>(val prefs: PluginPrefs, val pictures: PictureSt
      * Redo show the step as [name], or else as [stepName] makes it of [key].
      */
     fun edit(key: Any? = null, whole: Boolean = false, name: String? = null, change: (C) -> C) {
-        val open = front
-        val before = open.card ?: return
-        val (after, step) = applied(before, change, whole, key)
-        if (after == before) return
-        open.history.record(before, step, name ?: stepName(key))
-        open.card = after
-        open.fresh = false
+        val (after, step) = applied(card, change, whole, key)
+        if (after != card) history.record(after, step, name ?: stepName(key))
     }
 
     /**
@@ -247,25 +143,12 @@ open class CardDocument<C : Any>(val prefs: PluginPrefs, val pictures: PictureSt
 
     /** Groups the edits [block] makes into one undo step, named [name] (or by its first edit when null). */
     fun step(name: String? = null, block: () -> Unit) {
-        val history = front.history
         history.beginStep(name)
         try {
             block()
         } finally {
             history.endStep()
         }
-    }
-
-    fun undo() {
-        val open = front
-        val current = open.card ?: return
-        open.history.undo(current)?.let { open.card = it }
-    }
-
-    fun redo() {
-        val open = front
-        val current = open.card ?: return
-        open.history.redo(current)?.let { open.card = it }
     }
 
     /**
@@ -281,36 +164,6 @@ open class CardDocument<C : Any>(val prefs: PluginPrefs, val pictures: PictureSt
     /** Marks [focusRequest] done, so a field shown later doesn't take focus for an old pick. */
     fun focusHandled() {
         focusRequest = null
-    }
-
-    /** The folder pictures and relative paths are read from: the card in front's file's. */
-    val folder: LocalFile? get() = file?.parentFile
-
-    /**
-     * Called when another card comes to the front (started, opened, or picked from the open ones), for a game to forget
-     * what it kept about the last one.
-     */
-    protected open fun replaced() = Unit
-
-    // Puts card in front: in place of the card there when reuse, otherwise as a card of its own after the others.
-    private fun place(card: C, file: LocalFile?, saved: C?, reuse: Boolean) {
-        val open = front.takeIf { reuse } ?: another().also { cards = cards + it }
-        open.card = card
-        open.file = file
-        open.saved = saved
-        open.fresh = false
-        open.history.clear()
-        front = open
-        broughtToFront()
-    }
-
-    // What belongs to the card that was in front goes with it: what was picked or being typed on it.
-    private fun broughtToFront() {
-        replaced()
-        picked = null
-        onCard.close()
-        focusRequest = null
-        pictures.cardDir = front.file?.parentFile
     }
 
     companion object {

@@ -6,7 +6,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import com.isycat.cardstudio.kit.card.CardHitMap
 import com.isycat.cardstudio.kit.editor.CardDocument
 
@@ -67,10 +66,6 @@ class OnCardEditing(private val document: CardDocument<*>, private val parts: Pa
     }
 }
 
-/** Room kept clear at the top and bottom of the preview, so an editor on the card isn't put under its controls. */
-internal val PreviewTopRoom = 56.dp
-internal val PreviewBottomRoom = 64.dp
-
 /**
  * The editor for the field being edited on the card: a panel of controls under it, or a menu of its choices. It stays
  * where the field was printed when it opened ([printedBox]), so a growing text doesn't move it; Escape closes it and
@@ -116,25 +111,12 @@ private fun FieldEditor(
                 view,
                 box,
                 edit.label,
+                edit.hint,
+                edit.width,
                 close,
-                width = edit.width,
-                hint = edit.hint,
-                topRoom = PreviewTopRoom,
-                bottomRoom = PreviewBottomRoom,
                 onStep = { back -> editing.step(hits, back) },
                 content = edit.content,
             )
-        is OnCardEdit.Menu ->
-            PreviewFieldMenu(
-                state,
-                view,
-                box,
-                edit.options,
-                edit.selected,
-                edit.onSelect,
-                close,
-                topRoom = PreviewTopRoom,
-                bottomRoom = PreviewBottomRoom,
-            )
+        is OnCardEdit.Menu -> PreviewFieldMenu(state, view, box, edit.options, edit.selected, edit.onSelect, close)
     }
 }

@@ -1,24 +1,27 @@
 package com.isycat.cardstudio.kit.platform
 
-import androidx.compose.ui.input.pointer.PointerIcon
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlin.math.abs
+import kotlin.math.pow
+import kotlin.math.roundToLong
+import kotlin.time.Clock
 
-/*
- * What the card editors do the platform's own way. On the desktop it's what they always did (java.io, AWT, the
- * native file dialogs); in the browser, the browser's file picker, downloads, fetch and storage.
- */
-
-/** Where blocking work goes (reading files, fetching pictures): the desktop's IO threads, the browser's one thread. */
+/** Where blocking work goes (reading files, fetching pictures): the computer's IO threads, the browser's one thread. */
 expect val ioDispatcher: CoroutineDispatcher
 
-/** Milliseconds since 1970, as the system clock has it. */
-expect fun currentTimeMillis(): Long
+/** What [url] answers, or fails with why. */
+expect suspend fun fetchBytes(url: String): ByteArray
 
-/** What [url] answers, or fails with why. [userAgent] is sent where the platform lets a client say who it is. */
-expect suspend fun fetchBytes(url: String, userAgent: String? = null): ByteArray
+/** Milliseconds since 1970, as the system clock has it. */
+fun currentTimeMillis(): Long = Clock.System.now().toEpochMilliseconds()
 
 /** [value] rounded half up to at most [decimals] places, without trailing zeros or an exponent: `2.5`, `-3`, `0.125`. */
-expect fun plainNumber(value: Double, decimals: Int): String
+fun plainNumber(value: Double, decimals: Int): String {
+    val scale = TEN.pow(decimals)
+    val scaled = (abs(value) * scale).roundToLong()
+    val sign = if (value < 0 && scaled != 0L) "-" else ""
+    val fraction = (scaled % scale.toLong()).toString().padStart(decimals, '0').trimEnd('0')
+    return sign + scaled / scale.toLong() + if (fraction.isEmpty()) "" else ".$fraction"
+}
 
-/** The pointer shown over something that can be dragged to move it. */
-expect val MovePointer: PointerIcon
+private const val TEN = 10.0

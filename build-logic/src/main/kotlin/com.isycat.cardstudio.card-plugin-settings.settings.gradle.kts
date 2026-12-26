@@ -8,10 +8,9 @@ import org.jetbrains.kotlin.gradle.targets.wasm.yarn.WasmYarnPlugin
 import org.jetbrains.kotlin.gradle.targets.wasm.yarn.WasmYarnRootEnvSpec
 
 // A card plugin's settings: where its Gradle plugins and libraries come from, and cardSTUDIO as an included build, so
-// the plugin compiles against the plugin API and the kit of the app it will be loaded into, with no publishing step.
-// compose-lib is a published package, in the app's version (COMPOSE_LIB). cardSTUDIO is checked out beside the plugin (../card-studio) unless `-PcardStudioDir=<path>` says
-// where; the plugin's settings include this build from the same place. With `fromPackages=true` it's the published
-// packages instead (isycatPackages), and no checkout is needed.
+// the plugin compiles against the kit in the checkout beside it (../card-studio), with no publishing step.
+// `-PcardStudioDir=<path>` says where another checkout is; the plugin's settings include this build from the same place.
+// With `fromPackages=true` it's the published packages instead (isycatPackages), and no checkout is needed.
 
 pluginManagement {
     repositories {
@@ -41,12 +40,11 @@ if (!providers.fromPackages()) {
         // Named for itself, not for its folder, which can be anything (and must not clash with this build-logic's).
         name = "card-studio"
         dependencySubstitution {
-            substitute(module("com.isycat.cardstudio:plugin-api")).using(project(":plugin-api"))
+            substitute(module("com.isycat.cardstudio:card-files")).using(project(":card-files"))
             substitute(module("com.isycat.cardstudio:layered-export")).using(project(":layered-export"))
             substitute(module("com.isycat.cardstudio:kit-model")).using(project(":kit-model"))
             substitute(module("com.isycat.cardstudio:kit-editor")).using(project(":kit-editor"))
-            substitute(module("com.isycat.cardstudio:generator-api")).using(project(":generator-api"))
-            substitute(module("com.isycat.cardstudio:kit-dev")).using(project(":kit-dev"))
+            substitute(module("com.isycat.cardstudio:kit-testing")).using(project(":kit-testing"))
             substitute(module("com.isycat.cardstudio:studio-shell")).using(project(":studio-shell"))
         }
     }

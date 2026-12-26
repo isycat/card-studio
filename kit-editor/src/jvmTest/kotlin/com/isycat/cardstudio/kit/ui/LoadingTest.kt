@@ -1,11 +1,11 @@
 package com.isycat.cardstudio.kit.ui
 
-import androidx.compose.material3.Text
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import com.isycat.cardstudio.kit.platform.Backoff
+import com.isycat.compose.ditto.Text
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
@@ -77,7 +77,7 @@ class LoadingTest {
         val site = Flaky(failures = 1)
         mainClock.autoAdvance = false
         setContent {
-            WhenLoaded("the card designs", "riftbound/", done = false, load = { site.load() }) { Text("The editor") }
+            WhenLoaded("the card designs", "designs", done = false, load = { site.load() }) { Text("The editor") }
         }
         mainClock.advanceTimeByFrame()
         onNodeWithText("The card designs couldn't be loaded").assertExists()

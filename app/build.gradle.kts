@@ -80,10 +80,6 @@ dependencies {
     allTestsImplementation(kotlin("test-junit5"))
     @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
     allTestsImplementation(compose.uiTest) // runComposeUiTest: real composition, layout and snapshot notifications
-    // Only to check that the card files the web app writes (kit-editor's SheetCardFile) open as the app's own do. The
-    // app itself never depends on the kit (see kit-editor/build.gradle.kts), so only the unit tests have it: the other
-    // suites load the card makers as the app does, with the kit inside each.
-    testImplementation(project(":kit-editor"))
     // What src/testFixtures shows besides the app itself: core's layer images (Art), the plugin API's tools (the installed
     // card makers'), and the held dispatcher's coroutines.
     testFixturesApi(project(":core"))

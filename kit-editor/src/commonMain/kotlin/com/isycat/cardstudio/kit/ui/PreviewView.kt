@@ -8,7 +8,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.unit.IntSize
 import kotlin.math.roundToInt
 
 /**
@@ -16,15 +15,11 @@ import kotlin.math.roundToInt
  * Until it's zoomed or panned, the card is fitted to the view, and stays fitted as the view or the card changes size.
  */
 class PreviewView {
-    /** The preview's size on screen, in pixels. */
-    var size by mutableStateOf(IntSize.Zero)
-
     /** The card's size in card units. */
     var card by mutableStateOf(Size.Zero)
 
-    /** Space kept around the card when it's fitted, and above it for the controls floating there, in screen pixels. */
-    var marginPx = 0f
-    var topReservePx = 0f
+    /** Where in the preview the card is fitted, in screen pixels: the part the panels and controls over it leave free. */
+    var room by mutableStateOf(Rect.Zero)
 
     /** Screen pixels per card unit at 100%: one exported pixel per screen pixel. */
     var exportScale by mutableFloatStateOf(1f)
@@ -42,24 +37,16 @@ class PreviewView {
     val origin: Offset get() = placed?.second ?: fitOrigin
 
     private val fitScale: Float
-        get() {
-            if (size.width == 0 || card.isEmpty()) return 1f
-            val width = size.width - 2 * marginPx
-            val height = size.height - 2 * marginPx - 2 * topReservePx
-            return minOf(width / card.width, height / card.height).coerceIn(MIN_SCALE, MAX_SCALE)
-        }
+        get() = if (room.isEmpty || card.isEmpty()) 1f else minOf(room.width / card.width, room.height / card.height).coerceIn(MIN_SCALE, MAX_SCALE)
 
     private val fitOrigin: Offset
-        get() {
-            val s = fitScale
-            return Offset((size.width - card.width * s) / 2, (size.height - card.height * s) / 2)
-        }
+        get() = room.center - Offset(card.width, card.height) * (fitScale / 2)
 
     fun fit() {
         placed = null
     }
 
-    fun zoom(factor: Float, focus: Offset = Offset(size.width / 2f, size.height / 2f)) {
+    fun zoom(factor: Float, focus: Offset = room.center) {
         val now = scale
         val next = (now * factor).coerceIn(MIN_SCALE, MAX_SCALE)
         placed = next to focus - (focus - origin) * (next / now)
@@ -77,7 +64,7 @@ class PreviewView {
 
     fun toScreen(rect: Rect): Rect = Rect(origin + rect.topLeft * scale, rect.size * scale)
 
-    /** The zoom as cardSTUDIO shows it: 100% is one exported pixel per screen pixel. */
+    /** The zoom as it's shown: 100% is one exported pixel per screen pixel. */
     val percent: Int get() = (scale / exportScale * PERCENT).roundToInt()
 
     companion object {

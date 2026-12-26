@@ -2,6 +2,7 @@ package com.isycat.cardstudio.kit.editor
 
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
+import com.isycat.cardstudio.kit.platform.singleThread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -20,7 +21,7 @@ class SceneBuilderTest {
     private val renderThreads: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
     private val scenes =
-        SceneBuilder<String, String>("test-scenes") { key ->
+        SceneBuilder<String, String>(singleThread("test-scenes")) { key ->
             renderThreads += Thread.currentThread().name
             "scene of $key"
         }
@@ -63,7 +64,7 @@ class SceneBuilderTest {
         val started = CountDownLatch(1)
         val release = CountDownLatch(1)
         val slow =
-            SceneBuilder<String, String>("slow-scenes") { key ->
+            SceneBuilder<String, String>(singleThread("slow-scenes")) { key ->
                 rendered += key
                 if (key == "drag 0") {
                     started.countDown()
@@ -95,7 +96,7 @@ class SceneBuilderTest {
     fun `prepares each scene before it renders it, on screen and for an export`() {
         val steps = Collections.synchronizedList(mutableListOf<String>())
         val prepared =
-            SceneBuilder<String, String>("prepared-scenes", prepare = { steps += "prepare $it" }) { key ->
+            SceneBuilder<String, String>(singleThread("prepared-scenes"), prepare = { steps += "prepare $it" }) { key ->
                 steps += "render $key"
                 "scene of $key"
             }
