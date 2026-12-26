@@ -78,6 +78,12 @@ abstract class CardActions<C : Any>(
     /** Takes pasted or dropped [text] that isn't a card to import; true when it was used. */
     protected open fun receiveText(text: String): Boolean = false
 
+    /** Where the card frames are kept, for a game that reads them from a folder. */
+    protected open val frames: FramesFolder? get() = null
+
+    /** Draws cards with the frames in the [frames] folder, as it is now. */
+    protected open fun readFrames() = Unit
+
     /** A file name for the card, from its name: its words, no symbols, no characters files can't have. */
     abstract fun suggestedName(): String
 
@@ -113,6 +119,34 @@ abstract class CardActions<C : Any>(
         runCatching { type.imported(text) }
             .onSuccess { context.show(type.document(context, it)) }
             .onFailure { report("Couldn't import the card", it) }
+    }
+
+    // Card frames.
+
+    /** Whether the card frames can come from a folder of the person's: on a computer, where the program has file dialogs. */
+    val canChooseFrames: Boolean get() = questions != null && frames?.canChoose == true
+
+    /**
+     * Asks for the folder the card frames are kept in (one holding `assets`, `assets-hq` or both, as the plugin's own
+     * folder does) and draws cards with its frames from then on.
+     */
+    fun chooseFrames() {
+        val questions = questions ?: return
+        val frames = frames ?: return
+        context.scope.launch {
+            val folder = questions.directory("Choose the frames directory", frames.chosen) ?: return@launch
+            if (!frames.holdsFrames(folder, context.files)) {
+                problem(
+                    "No card frames in ${folder.name}",
+                    "${folder.shown}\nThe frames directory holds the frames in a directory named ${FramesFolder.FRAMES}, " +
+                        "and the upscaled ones in ${FramesFolder.HQ_FRAMES}. Choose the directory that has them.",
+                )
+                return@launch
+            }
+            frames.chosen = folder
+            readFrames()
+            say("Card frames now come from ${folder.shown}")
+        }
     }
 
     // Pictures, paste and drop.

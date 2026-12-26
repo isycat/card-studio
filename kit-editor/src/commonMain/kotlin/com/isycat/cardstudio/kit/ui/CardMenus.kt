@@ -29,6 +29,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import com.isycat.cardstudio.kit.editor.CardActions.Companion.CSCARD
 import com.isycat.cardstudio.kit.editor.CardSession
+import com.isycat.compose.ditto.Choice
 import com.isycat.compose.ditto.Ditto
 import com.isycat.compose.ditto.DittoIcons
 import com.isycat.compose.ditto.Floating
@@ -39,6 +40,7 @@ import com.isycat.compose.ditto.Menu
 import com.isycat.compose.ditto.MenuEntry
 import com.isycat.compose.ditto.MenuItem
 import com.isycat.compose.ditto.MenuLine
+import com.isycat.compose.ditto.SegmentedChoice
 import com.isycat.compose.ditto.SplitButton
 import com.isycat.compose.ditto.Text
 import com.isycat.compose.ditto.floating
@@ -47,9 +49,9 @@ import toolkit.ui.MenuItem as ProgramMenuItem
 
 // What the open card's menus offer: the file and layer menus over the card, the sheet button's, and the program's own.
 
-/** The card's file menu, called what the card is, and the menu that picks which of its [layers] show. */
+/** The card's file menu, called what the card is, the menu that picks which of its [layers] show, and [more] of the game's own. */
 @Composable
-internal fun CardChips(session: CardSession<*>, layers: List<String>, modifier: Modifier = Modifier) {
+internal fun CardChips(session: CardSession<*>, layers: List<String>, modifier: Modifier = Modifier, more: @Composable () -> Unit = {}) {
     val document = session.editor
     Row(modifier, Arrangement.spacedBy(8.dp)) {
         MenuChip(document.title, busy = session.actions.busy != null, dot = document.dirty) { fileMenu(session) }
@@ -60,6 +62,7 @@ internal fun CardChips(session: CardSession<*>, layers: List<String>, modifier: 
                     layers.map { tag -> MenuItem("$tag layer", checked = tag in shown.layers) { document.shownLayers = shown.toggled(tag) } }
             }
         }
+        more()
     }
 }
 
@@ -82,6 +85,12 @@ private fun MenuChip(text: String, icon: ImageVector? = null, busy: Boolean = fa
             if (open) Menu({ open = false }, entries = entries)
         }
     }
+}
+
+/** One of a few ways to see the card (a face of it), picked from [options] over the card, beside its menus. */
+@Composable
+fun <T> ChipChoice(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) = Box(Modifier.floating(Floating.Bar)) {
+    FloatingContent { SegmentedChoice(options.map { (value, name) -> Choice(value, name) }, selected, onSelect) }
 }
 
 private fun fileMenu(session: CardSession<*>): List<MenuEntry> {
@@ -140,10 +149,13 @@ internal fun SheetButton(session: CardSession<*>) {
     }
 }
 
+private val CardSession<*>.framesItem: MenuItem?
+    get() = if (actions.canChooseFrames) MenuItem("Frames directory…", DittoIcons.FolderOpen, onClick = actions::chooseFrames) else null
+
 /** What the program's own menu offers for the card, beside its New, Open and Save. */
 internal fun CardSession<*>.programMenu(): List<ProgramMenuItem> {
     fun of(items: List<MenuItem>) = items.map { ProgramMenuItem(it.text, it.keys.replace(' ', '+').ifEmpty { null }, it.icon, it.enabled, action = it.onClick) }
-    return of(takingIn(this)) + ProgramMenuItem.SEPARATOR + of(exports(this)) +
+    return of(takingIn(this) + listOfNotNull(framesItem)) + ProgramMenuItem.SEPARATOR + of(exports(this)) +
         listOfNotNull(actions.sheet?.let { ProgramMenuItem("Send to sheet", icon = KitIcons.Send, action = actions::sendToSheet) })
 }
 

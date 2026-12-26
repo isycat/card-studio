@@ -17,7 +17,7 @@ import kotlinx.coroutines.sync.withLock
  * those that asked before it: a whole editor laid out in one frame holds the page up for several.
  */
 @Composable
-internal fun LaidOutInTurn(content: @Composable () -> Unit) {
+fun LaidOutInTurn(content: @Composable () -> Unit) {
     var shown by remember { mutableStateOf(!oneThread) }
     if (!shown) {
         LaunchedEffect(Unit) {

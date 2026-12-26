@@ -38,8 +38,9 @@ internal fun PopupMenu(
 ) {
     val layers = LocalLayers.current
     val gap = with(LocalDensity.current) { GAP.roundToPx() }
+    val edge = with(LocalDensity.current) { EDGE.roundToPx() }
     Popup(
-        remember(gap) { UnderAnchor(gap) },
+        remember(gap, edge) { UnderAnchor(gap, edge) },
         onClose,
         PopupProperties(focusable = focusable, clippingEnabled = false),
         onPreviewKeyEvent = if (focusable) layers.keysThere() else null,
@@ -55,19 +56,20 @@ internal fun PopupMenu(
     }
 }
 
-/** [gap] under the anchor, or over it where only there it fits, and within the window. */
-private class UnderAnchor(private val gap: Int) : PopupPositionProvider {
+/** [gap] under the anchor, or over it where only there it fits, and [edge] within the window's sides. */
+private class UnderAnchor(private val gap: Int, private val edge: Int) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
         val below = anchorBounds.bottom + gap
         val above = anchorBounds.top - gap - popupContentSize.height
         val y = if (below + popupContentSize.height > windowSize.height && above >= 0) above else below
         return IntOffset(
-            anchorBounds.left.coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0)),
+            anchorBounds.left.coerceIn(edge, (windowSize.width - popupContentSize.width - edge).coerceAtLeast(edge)),
             y.coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0)),
         )
     }
 }
 
 private val GAP = 4.dp
+private val EDGE = 8.dp
 private val PADDING = 6.dp
 private val MOST = 480.dp

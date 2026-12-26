@@ -46,6 +46,7 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -203,7 +204,7 @@ fun MarkupTextField(
             decorationBox = { inner ->
                 Box(Modifier.onSizeChanged { fieldWidth = with(density) { it.width.toDp() } }) {
                     SuggestionMenu(offered, highlighted, fieldWidth, ::accept, { closedAt = field.text }) {
-                        IconText(it, icons, parse, printed, maxLines = 2)
+                        IconText(it.text, icons, parse, printed, maxLines = 2)
                     }
                     AreaFrame(focused, least = if (singleLine) 1 else 2) {
                         Row {
@@ -289,13 +290,14 @@ fun IconText(
 }
 
 /**
- * The button a [MarkupTextField] shows to insert symbols: [label] is its tooltip. [menu] lists what it inserts (built from
+ * The button a [MarkupTextField] shows to insert symbols: [icon], with [label] as its tooltip. [menu] lists what it inserts (built from
  * [SymbolMenu] and its groups), calling its argument with the text to put in at the caret. A [spaced] picker's words (a
  * type's name, typed without brackets) get a space from a word beside them.
  */
 class SymbolPicker(
     val label: String,
     val spaced: Boolean = false,
+    val icon: ImageVector = KitIcons.Symbol,
     val menu: @Composable (onPick: (String) -> Unit) -> Unit,
 )
 
@@ -303,7 +305,7 @@ class SymbolPicker(
 private fun SymbolButton(picker: SymbolPicker, onInsert: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        FieldButton(KitIcons.Symbol, picker.label, size = SYMBOL_ICON) { open = !open }
+        FieldButton(picker.icon, picker.label, size = SYMBOL_ICON) { open = !open }
         if (open) {
             PopupMenu({ open = false }) {
                 picker.menu { token ->

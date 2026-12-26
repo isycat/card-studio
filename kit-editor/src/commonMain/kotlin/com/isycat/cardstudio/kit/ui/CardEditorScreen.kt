@@ -33,8 +33,8 @@ import kotlinx.coroutines.flow.drop
 /**
  * A card's editor: the card ([card]) filling the tab, with the game's [panels] floating over it, the card's file and layer
  * menus at the top, and what was done last, the zoom, and the way to the sheet at the foot. A part picked on the card opens
- * the panel that edits it and brings its field into view. The game's [notice] stands at the top of the card's room, and its
- * [dialogs] over it all.
+ * the panel that edits it and brings its field into view. The game's [chips] stand after the
+ * menus, its [notice] at the top of the card's room, and its [dialogs] over it all.
  */
 @Composable
 fun <C : Any, S : Any> CardEditorScreen(
@@ -43,6 +43,7 @@ fun <C : Any, S : Any> CardEditorScreen(
     panels: List<PanelSpec>,
     modifier: Modifier = Modifier,
     notice: @Composable (Modifier) -> Unit = {},
+    chips: @Composable () -> Unit = {},
     dialogs: @Composable BoxScope.() -> Unit = {},
 ) {
     FocusRequests(session)
@@ -50,7 +51,7 @@ fun <C : Any, S : Any> CardEditorScreen(
     CompositionLocalProvider(LocalPartFields provides session.fields) {
         DialogLayer(modifier.fillMaxSize(), dialogs) {
             ReceivesTransfers(session.actions::drop, session.actions::paste, Modifier.fillMaxSize()) {
-                BoxWithConstraints(Modifier.fillMaxSize().background(PreviewBackground)) { Editor(session, card, panels, maxWidth, maxHeight, notice) }
+                BoxWithConstraints(Modifier.fillMaxSize().background(PreviewBackground)) { Editor(session, card, panels, maxWidth, maxHeight, notice, chips) }
             }
         }
     }
@@ -64,6 +65,7 @@ private fun <C : Any, S : Any> BoxScope.Editor(
     width: Dp,
     height: Dp,
     notice: @Composable (Modifier) -> Unit,
+    chips: @Composable () -> Unit,
 ) {
     val folds = session.panels
     LaunchedEffect(session) { if (width < NARROW) folds.hidden = true }
@@ -78,7 +80,7 @@ private fun <C : Any, S : Any> BoxScope.Editor(
     CardPreviewPane(session, card, Modifier.fillMaxSize())
     notice(Modifier.align(Alignment.TopCenter).padding(start = left, end = right, top = CHIPS))
     LaidOutInTurn {
-        CardChips(session, card.layers(session.editor.shown), Modifier.padding(start = if (left == 0.dp) EDGE else left, top = EDGE))
+        CardChips(session, card.layers(session.editor.shown), Modifier.padding(start = if (left == 0.dp) EDGE else left, top = EDGE), chips)
     }
     if (!folds.hidden) {
         val room = Modifier.padding(start = EDGE, top = EDGE, end = EDGE, bottom = FOOT)

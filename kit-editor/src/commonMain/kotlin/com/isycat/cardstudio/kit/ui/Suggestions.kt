@@ -68,16 +68,16 @@ fun suggestionKey(event: KeyEvent, count: Int, highlighted: Int): SuggestionKey?
 
 /**
  * The suggestions under a field, with what each is at the right and the [highlighted] one lit. The list doesn't take focus,
- * so typing carries on in the field. It's at least [width] wide. [text] shows a suggestion, its icons drawn.
+ * so typing carries on in the field. It's at least [width] wide. [text] shows a suggestion, its icons or picture drawn.
  */
 @Composable
-internal fun SuggestionMenu(
+fun SuggestionMenu(
     offered: List<Suggestion>,
     highlighted: Int,
     width: Dp,
     onPick: (Suggestion) -> Unit,
     onDismiss: () -> Unit,
-    text: @Composable (String) -> Unit,
+    text: @Composable (Suggestion) -> Unit,
 ) {
     if (offered.isEmpty()) return
     PopupMenu(onDismiss, Modifier.width(maxOf(width, LEAST_WIDTH)), focusable = false) {
@@ -90,7 +90,7 @@ internal fun SuggestionMenu(
                 Arrangement.spacedBy(16.dp),
                 Alignment.CenterVertically,
             ) {
-                Box(Modifier.weight(1f)) { text(suggestion.text) }
+                Box(Modifier.weight(1f)) { text(suggestion) }
                 suggestion.detail?.let { Text(it, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant) }
             }
         }
