@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.KeyEvent
 import com.isycat.cardstudio.kit.ui.PanelFolds
 import com.isycat.cardstudio.kit.ui.PanelOrder
@@ -57,6 +58,7 @@ internal class CardTab<C : Any>(private val type: CardEditorType<C>, private val
     override val file: FilePath get() = card.file
     override val untitled: Boolean get() = card.untitled
     override val title: String get() = card.title
+    override val icon: ImageVector get() = type.icon
     override val dirty: Boolean get() = card.dirty
     override val undo: DocumentHistory get() = card.history
     override val editor: String get() = type.id

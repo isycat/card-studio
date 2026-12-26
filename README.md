@@ -172,27 +172,24 @@ built as `example.csplugin` and shipped in `app/build/launch4j/plugins` beside t
 - `layered-export`: layered `.psd` and `.afphoto` files written from named RGBA layers, for the card editor plugins to
   bundle (pure JVM, no Compose; Zstandard from `io.airlift:aircompressor`).
 - `kit-model`: the inline icon markup card text is written in (`IconMarkup`, `[psychic]` and `{T}` tokens), which each
-  card plugin configures for its game, and the files cards and their pictures are kept in (`LocalFile`: a `java.io.File`
-  on the desktop). It also reads a plugin's basics (`Basics`, `BasicsStore`): the fonts, symbols and card
+  card plugin configures for its game, and the files cards and their pictures are kept in (`toolkit.files`, the editor module host's). It also reads a plugin's basics (`Basics`, `BasicsStore`): the fonts, symbols and card
   designs a plugin keeps out of its repository, in one bundle that's downloaded once from the web app's storage and
   kept in `~/.cardstudio/basics` (or the folder the `CARDSTUDIO_BASICS` variable names). The storage's address is
   `packsUrl=` in `~/.cardstudio/hosting.properties`, never in a build; without it, a plugin whose bundle isn't there says so
   in its tab. No Compose.
-- `kit-editor`: what the card editor plugins share (`com.isycat.cardstudio.kit`): the side panel's sections, rows,
-  fields, pickers and sliders, the text field that shows markup as icons (`MarkupTextField`, with its symbol menu and
-  word suggestions), drag to reorder, the preview's zoom and pan, the dialogs, the start prompt, undo and redo
-  (`History`) and the editor's preferences. The cards open (`CardDocument`) are several at once, each with its own file,
-  unsaved state and undo: New, Open, Import, links and dropped card files open a card beside the others (in place of the
-  blank one the editor starts with). A card plugin's generator is a `CardEditorGenerator`, naming its editor's
-  `CardActions`, which gives cardSTUDIO the cards as its `documents`, to show, save and close. Each plugin bundles it like
-  `layered-export`; the app never loads it, since
-  plugin classes are looked up in the app first. What a desktop does its own way (file dialogs, the clipboard, drops,
-  showing a file in its folder) is in `kit.platform`, with the browser's ways beside the desktop's.
-- `generator-api`: what a card generator is (`Generator`, `GeneratorHost`), for every shell: a plugin's microapp in
-  this app (`GeneratorMicroApp` in the kit makes one of a generator), and a tab of the web app, which has the generators
-  compiled in.
-- `kit-dev`: a stand-in for cardSTUDIO (its theme, rail, menu and status bar), for a plugin's `run` task and
-  screenshots.
+- `card-files`: what a program and the card editor plugins agree on, and all a program needs to print their files: a
+  `CardFileType` opens a game's files in the editor and gives their cards' printed layers as pixels, and the services an
+  editor asks the program for (`FileQuestions`, `DocumentCommands`, `CardSheet`). An editor leaves out what needs a service
+  the program doesn't have.
+- `kit-editor`: what the card editor plugins share (`com.isycat.cardstudio.kit`), on the ditto parts and the editor module
+  host. A game's `CardEditorType` is its file type; each open file is a document in a tab of the program's, which saves and
+  undoes it. A game's `CardSession` holds what one open card's editor keeps, and `CardEditorScreen` lays it out: the panels,
+  the preview with its zoom and on-card editing, the menus over it and the button that sends the card to the sheet. The
+  shared parts are the panels' rows, fields and pickers, the text field that shows markup as icons (`MarkupTextField`,
+  with its symbol menu and word suggestions), the card's pictures (`PicturePanels`, `PictureStore`), exports and undo.
+  What a platform does its own way (the clipboard, fonts) is in `kit.platform`.
+- `kit-testing`: a stand-in for the program, for the plugins' tests: `editorWindow` opens a card's editor in a test window,
+  clicks on the card and takes screenshots.
 - `app`: Compose Desktop UI (`com.isycat.cardstudio`) built on [compose-lib](https://github.com/isycat/compose-lib).
 - `plugin-api`: what a plugin is (`Plugin`, `MicroApp`, `MicroAppHost`, `Exporter`, `ExportHost`), for plugins to
   build against.
@@ -212,25 +209,25 @@ built as `example.csplugin` and shipped in `app/build/launch4j/plugins` beside t
   settings (cardSTUDIO's build doesn't use it). `com.isycat.cardstudio.card-plugin-settings` is for a plugin's
   settings: the repositories, and this repository as an included build (from `-PcardStudioDir`, `../card-studio` by
   default). `com.isycat.cardstudio.lint` is for its root: ktlint and detekt for every module, with the plugin's own
-  `config/detekt/detekt.yml`. `com.isycat.cardstudio.card-plugin-multiplatform` is for its `:plugin` module, built
-  for the desktop and the browser: the kit, the plugin API, the `.csplugin`, the tests and the `screenshots` and `run`
-  tasks, with `cardPlugin { name; devMain }` naming the file and the class `run` starts. `com.isycat.cardstudio.basics`
+  `config/detekt/detekt.yml`. `com.isycat.cardstudio.card-plugin-multiplatform` is for its `:plugin` module: the
+  platforms (`cardTargets`), the kit and the tests. `com.isycat.cardstudio.basics`
   is for its `:model` module, whose `basics.txt` names the plugin's bundle: `unpackBasics` writes the bundle's files into
   the plugin's git-ignored `basics/` to edit, `packBasics` makes a new bundle of them, and `check` fails when one of
   them, or any font, is in the repository. Its Kotlin, Compose, ktlint and detekt versions are the root build's, kept in step by hand.
 
-The kit (`kit-model`, `kit-editor`), `generator-api` and compose-lib are Kotlin Multiplatform, built for the desktop
-(`jvm`) and, in the web app's build, the browser (`wasmJs`); so are the card plugins built on them. The web app
-(card-studio-web) builds them for the browser from these same sources (see Building and testing).
+The kit (`kit-model`, `kit-editor`), `card-files`, `layered-export` and the card plugins are Kotlin Multiplatform, built
+for Windows, Linux and macOS (Kotlin/Native), the JVM (where their tests run) and, with `-Pbrowser`, the browser
+(`wasmJs`). The card plugins are editor modules (`EditorExtension`) for programs built on the ditto editor module host;
+this app doesn't load them.
 
 Settings (page, spacing, last folders, recent projects, plugin switches, changed shortcuts) and `crash.log` live in
 `~/.cardstudio`.
 
 ## Publishing
 
-The modules the card plugins and the web app build with (`kit-model`, `kit-editor`, `generator-api`, `plugin-api`,
-`layered-export`, `studio-shell`, `kit-dev`) and each plugin's `model`, `render` and `plugin` are published to the
-private area of repo.isycat.com. A plugin's `.csplugin` goes with it, as `<group>:csplugin`. No package has a plugin's
+The modules the card plugins and the programs build with (`kit-model`, `kit-editor`, `card-files`, `layered-export`,
+`kit-testing`, `plugin-api`, `studio-shell`) and each plugin's `model`, `render` and `plugin` are published to the
+private area of repo.isycat.com. No package has a plugin's
 fonts, symbols or card designs: those are in its bundle (`BasicsStore`).
 
 GitHub Actions publishes them (`.github/workflows/publish.yml` in each repository), with the token in the
@@ -266,12 +263,9 @@ gradlew.bat :app:run              # run the app
 gradlew.bat :app:packageMsi       # Windows installer
 ```
 
-The browser target is only in the web app's build, or with `-Pbrowser`. card-studio-web builds cardSTUDIO and the card plugins as included
-builds, and only there do the kit, `generator-api`, `layered-export` and the plugins get their browser (`wasmJs`)
-target. A build of cardSTUDIO or a plugin on its own is a desktop build with no browser target, so `check` never sets
-up Node, npm or Yarn. There are no browser tests: the shared code is tested on the JVM. Work on browser-only code by
-opening card-studio-web in the IDE. Browser-only code (src/wasmJsMain) is compiled and ktlint-checked by the web app's
-build (`gradlew.bat check` in card-studio-web); detekt checks it here too.
+The browser target is only there with `-Pbrowser`, so a `check` without it never sets up Node, npm or Yarn. There are no
+browser tests: the shared code is tested on the JVM, and what draws cards on Linux too (`linuxX64Test`). macOS code is
+compiled on any computer, and linked and run only on a Mac.
 
 A build that another build includes (cardSTUDIO, eufymake-lib and build-logic, when built from a plugin or
 card-studio-web) writes to `build/included-by/<including build's folder>-<path hash>/`, so builds that run at the same
