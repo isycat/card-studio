@@ -50,7 +50,7 @@ fun <C : Any, S : Any> CardEditorScreen(
     LaunchedEffect(session) { snapshotFlow { session.panels.saved }.drop(1).collect { session.prefs[CardPrefs.PANELS] = it } }
     CompositionLocalProvider(LocalPartFields provides session.fields) {
         DialogLayer(modifier.fillMaxSize(), dialogs) {
-            ReceivesTransfers(session.actions::drop, session.actions::paste, Modifier.fillMaxSize()) {
+            ReceivesTransfers(!session.actions.choosing, session.actions::drop, session.actions::paste, Modifier.fillMaxSize()) {
                 BoxWithConstraints(Modifier.fillMaxSize().background(PreviewBackground)) {
                     Editor(session, card, panels, maxWidth, maxHeight, notice, chips)
                 }

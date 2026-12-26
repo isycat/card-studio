@@ -62,7 +62,10 @@ abstract class CardEditorType<C : Any> : CardFileType {
     final override suspend fun open(context: DocumentContext, file: FilePath): EditorDocument? {
         val text = context.files.read(file).decodeToString()
         if (extensions.none { it.equals(file.extension, ignoreCase = true) }) {
-            return if (canImport(text)) document(context, imported(text)) else null
+            if (!canImport(text)) return null
+            // An importer can read the plugin's own files, like the sets' sizes.
+            load()
+            return document(context, imported(text))
         }
         return document(context, CardStart(card(text, file), file, untitled = false))
     }

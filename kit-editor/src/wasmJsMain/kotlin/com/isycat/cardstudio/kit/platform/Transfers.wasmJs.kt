@@ -36,6 +36,7 @@ actual val pasteArrivesByItself: Boolean get() = true
 
 @Composable
 actual fun ReceivesTransfers(
+    enabled: Boolean,
     drop: (Received) -> Unit,
     paste: (Received) -> Unit,
     modifier: Modifier,
@@ -45,7 +46,7 @@ actual fun ReceivesTransfers(
     val pastes by rememberUpdatedState(paste)
     var hovering by remember { mutableStateOf(false) }
     // An editor kept behind another tab takes nothing.
-    if (LocalDocumentShown.current) {
+    if (enabled && LocalDocumentShown.current) {
         DisposableEffect(Unit) {
             val target = PageTransfers.Target({ drops(it) }, { pastes(it) }, { hovering = it })
             PageTransfers.targets += target
@@ -56,7 +57,7 @@ actual fun ReceivesTransfers(
 }
 
 /**
- * Files dropped on the page, and what's pasted in it, while a card's editor is on screen: the newest such editor takes
+ * Pictures dropped on the page, and what's pasted in it, while a card's editor is on screen: the newest such editor takes
  * them. A paste into a text field is the field's own.
  */
 private object PageTransfers {
@@ -75,25 +76,26 @@ private object PageTransfers {
                 receiveTransfer(transfer, target.paste)
             }
         }
-        // Files, or a picture or link dragged from another page, may be dropped: the browser only drops where a drag
-        // over was accepted.
-        listen("dragover") { event ->
-            val target = targets.lastOrNull()
-            if (target != null && carriesDroppable(event)) {
-                preventDefault(event)
-                copyOnDrop(event)
-                target.hovering(true)
-            }
+        // The browser only drops where a drag over was accepted.
+        listenToDrag("dragenter") { _, _ -> }
+        listenToDrag("dragover") { target, event ->
+            copyOnDrop(event)
+            target.hovering(true)
         }
-        listen("dragleave") { event -> if (leavesPage(event)) targets.lastOrNull()?.hovering(false) }
-        listen("drop") { event ->
-            val target = targets.lastOrNull()
-            val transfer = dataTransferOf(event)
-            if (target != null && transfer != null && carriesDroppable(event)) {
-                preventDefault(event)
-                target.hovering(false)
-                receiveTransfer(transfer, target.drop, dropped = true)
-            }
+        listenToDrag("dragleave") { target, event -> if (leavesPage(event)) target.hovering(false) }
+        listenToDrag("drop") { target, event ->
+            target.hovering(false)
+            dataTransferOf(event)?.let { receiveTransfer(it, target.drop, dropped = true) }
+        }
+    }
+
+    // Drags of pictures alone, which are the card's: the program sees nothing of them. It opens any other file itself.
+    private fun listenToDrag(type: String, handler: (Target, JsAny) -> Unit) = listen(type) { event ->
+        val target = targets.lastOrNull()
+        if (target != null && carriesPictures(event)) {
+            preventDefault(event)
+            stopPropagation(event)
+            handler(target, event)
         }
     }
 }
@@ -141,15 +143,21 @@ private fun nameOf(file: JsAny): String = js("file.name")
 
 private fun readFile(file: JsAny): Promise<Int8Array> = js("file.arrayBuffer().then((b) => new Int8Array(b))")
 
-// Heard first, as the page's own handlers come after: a drop the page takes isn't handed to Compose as well.
-private fun listen(type: String, handler: (JsAny) -> Unit): Unit = js(
-    "{ window.addEventListener(type, (e) => { handler(e); if (e.defaultPrevented && type === 'drop') e.stopPropagation(); }, true); }",
-)
+// Heard first, before the program's own handlers and Compose's.
+private fun listen(type: String, handler: (JsAny) -> Unit): Unit = js("{ window.addEventListener(type, handler, true); }")
 
 private fun dataTransferOf(event: JsAny): JsAny? = js("event.dataTransfer")
 
-private fun carriesDroppable(event: JsAny): Boolean =
-    js("!!event.dataTransfer && [...event.dataTransfer.types].some((t) => t === 'Files' || t === 'text/uri-list' || t === 'text/html')")
+// Whether a drag brings picture files and no others, or a picture or link from another page. A drag's files have no names
+// until they're dropped, only kinds.
+private fun carriesPictures(event: JsAny): Boolean = js(
+    """(() => {
+        if (!event.dataTransfer) return false;
+        const files = [...event.dataTransfer.items].filter((i) => i.kind === 'file');
+        if (files.length) return files.every((f) => f.type.startsWith('image/'));
+        return [...event.dataTransfer.types].some((t) => t === 'text/uri-list' || t === 'text/html');
+    })()""",
+)
 
 // A file dropped is copied in, as the drag's source offers.
 private fun copyOnDrop(event: JsAny): Unit = js("{ event.dataTransfer.dropEffect = 'copy'; }")
@@ -160,3 +168,5 @@ private fun leavesPage(event: JsAny): Boolean = js("!event.relatedTarget")
 private fun clipboardDataOf(event: JsAny): JsAny? = js("event.clipboardData")
 
 private fun preventDefault(event: JsAny): Unit = js("{ event.preventDefault(); }")
+
+private fun stopPropagation(event: JsAny): Unit = js("{ event.stopPropagation(); }")

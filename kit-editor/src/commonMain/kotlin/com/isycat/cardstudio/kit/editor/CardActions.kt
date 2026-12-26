@@ -59,6 +59,10 @@ abstract class CardActions<C : Any>(
     var said by mutableStateOf("")
         private set
 
+    /** Whether the program is asking for a picture: in a browser, one dropped on the page meanwhile is the answer. */
+    internal var choosing by mutableStateOf(false)
+        private set
+
     /** What's running in the background ("Exporting…"), so the buttons that would clash wait for it. */
     var busy by mutableStateOf<String?>(null)
         private set
@@ -178,15 +182,12 @@ abstract class CardActions<C : Any>(
 
     /** Asks for pictures, from the folder pictures last came from. */
     protected suspend fun pickPictures(title: String, several: Boolean): List<FilePath> {
-        val files = questions?.open(
-            title,
-            "Pictures",
-            type.pictureKinds.map {
-                "*.$it"
-            },
-            prefs.folder(CardPrefs.PICTURES),
-            several,
-        ).orEmpty()
+        choosing = true
+        val files = try {
+            questions?.open(title, "Pictures", type.pictureKinds.map { "*.$it" }, prefs.folder(CardPrefs.PICTURES), several).orEmpty()
+        } finally {
+            choosing = false
+        }
         files.firstOrNull()?.parent?.let { prefs.setFolder(CardPrefs.PICTURES, it) }
         return files
     }
@@ -266,11 +267,12 @@ abstract class CardActions<C : Any>(
     /** Takes what a paste or drop brought: card files, each opened in a tab; pictures, added to this card; or text. */
     private suspend fun receive(received: Received): Boolean {
         val text = received.text
+        val brought = received.pictures.filterKeys { type.isPicture(FilePath.of(it)) }
         return when {
-            received.files.isNotEmpty() || received.pictures.isNotEmpty() -> {
+            received.files.isNotEmpty() || brought.isNotEmpty() -> {
                 val (pictures, others) = received.files.partition(type::isPicture)
                 others.forEach(context::open)
-                val sources = pictures.map { sourceFor(it) } + received.pictures.map { (name, bytes) -> keep(name, bytes) }
+                val sources = pictures.map { sourceFor(it) } + brought.map { (name, bytes) -> keep(name, bytes) }
                 addPictures(sources)
                 true
             }

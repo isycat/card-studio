@@ -25,12 +25,13 @@ internal expect fun clipboardPicture(): ByteArray?
 // The paste key asks for what's pasted itself ([clipboardContents]).
 @Composable
 actual fun ReceivesTransfers(
+    enabled: Boolean,
     drop: (Received) -> Unit,
     paste: (Received) -> Unit,
     modifier: Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) = DropTarget(
-    does = { Dropped.Taken("Add to the card") },
+    does = { if (enabled) Dropped.Taken("Add to the card") else Dropped.Refused("A picture is being chosen") },
     onDrop = { files -> drop(Received(files = files.mapNotNull { file -> file.path?.let(FilePath::of) })) },
     modifier = modifier,
     content = content,

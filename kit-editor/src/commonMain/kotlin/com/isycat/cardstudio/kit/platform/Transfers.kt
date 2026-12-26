@@ -26,12 +26,13 @@ expect fun clipboardContents(): Received?
 expect val pasteArrivesByItself: Boolean
 
 /**
- * [content], which takes pictures and card files dropped on it: they go to [drop], and it's outlined while they are over it.
- * In a browser, which sends both to the page, it takes what's dropped anywhere on the page while its document shows, and
- * what's pasted outside a text field goes to [paste].
+ * [content], which, while [enabled], takes pictures and card files dropped on it: they go to [drop], and it's outlined while they are over it.
+ * In a browser, which sends both to the page, it takes pictures dropped anywhere on the page while its document shows, and
+ * leaves other files to the program; what's pasted outside a text field goes to [paste].
  */
 @Composable
 expect fun ReceivesTransfers(
+    enabled: Boolean,
     drop: (Received) -> Unit,
     paste: (Received) -> Unit,
     modifier: Modifier = Modifier,
