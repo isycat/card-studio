@@ -5,7 +5,7 @@
 apply(plugin = "maven-publish")
 
 if (group.toString().startsWith("com.isycat").not()) group = "com.isycat.cardstudio"
-version = providers.gradleProperty("version").getOrElse("1.0.0-SNAPSHOT")
+version = providers.gradleProperty("version").getOrElse("2.0.0-SNAPSHOT")
 
 extensions.configure<PublishingExtension> {
     repositories {

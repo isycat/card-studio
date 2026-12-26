@@ -233,7 +233,7 @@ fonts, symbols or card designs: those are in its bundle (`BasicsStore`).
 GitHub Actions publishes them (`.github/workflows/publish.yml` in each repository), with the token in the
 `ISYCAT_REPO_MASTER_TOKEN` secret:
 
-- a push to `main` publishes `1.0.0-SNAPSHOT`
+- a push to `main` publishes `2.0.0-SNAPSHOT`
 - a tag `release-<version>` publishes that version
 
 cardSTUDIO and the plugins are released with the same version: tag cardSTUDIO first, because a plugin's workflow builds
