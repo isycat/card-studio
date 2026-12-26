@@ -2,7 +2,6 @@ package com.isycat.cardstudio.kit.io
 
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.IOException
 import java.security.MessageDigest
 import java.util.zip.GZIPOutputStream
 import kotlin.test.AfterTest
@@ -10,9 +9,8 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
+import toolkit.files.FilePath
 
 class BasicsStoreTest {
     // Kept in the build folder, and gone after each test.
@@ -29,10 +27,10 @@ class BasicsStoreTest {
     private val asked = mutableListOf<String>()
 
     private fun store(
-        answer: (String) -> ByteArray = {
+        answer: (String) -> ByteArray? = {
             bundle
         },
-    ) = BasicsStore(dir, "https://packs.example/") { asked.add(it).run { answer(it) } }
+    ) = BasicsStore(FilePath.of(dir.path), "https://packs.example/") { asked.add(it).run { answer(it) } }
 
     private fun hash(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
@@ -56,21 +54,21 @@ class BasicsStoreTest {
         assertNull(store().filesHere(basics))
         assertContentEquals(font, store().files(basics)["game/fonts/a.ttf"])
         assertEquals(listOf("https://packs.example/b/${basics.sha256}.bundle"), asked)
-        val offline = store { throw IOException("offline") }
+        val offline = store { null }
         assertEquals("<svg/>", offline.files(basics)["game/marks/b.svg"]?.decodeToString())
         assertEquals(1, asked.size)
     }
 
     @Test
     fun `a damaged download isn't kept`() {
-        assertFailsWith<IOException> { store { bundle.copyOf(bundle.size - 1) }.files(basics) }
+        assertFailsWith<IllegalStateException> { store { bundle.copyOf(bundle.size - 1) }.files(basics) }
         assertEquals(emptyList(), dir.list().orEmpty().toList())
     }
 
     @Test
     fun `a damaged file is downloaded again`() {
-        val file = store().file(basics)
-        file.writeBytes(byteArrayOf(1, 2, 3))
+        store().files(basics)
+        dir.resolve(basics.fileName).writeBytes(byteArrayOf(1, 2, 3))
         assertContentEquals(font, store().files(basics)["game/fonts/a.ttf"])
         assertEquals(2, asked.size)
     }
@@ -78,36 +76,16 @@ class BasicsStoreTest {
     @Test
     fun `a failed download fails, and is tried again when next asked for`() {
         var online = false
-        val store = store { if (online) bundle else throw IOException("offline") }
-        assertFailsWith<IOException> { store.files(basics) }
+        val store = store { if (online) bundle else null }
+        assertFailsWith<IllegalStateException> { store.files(basics) }
         online = true
         assertContentEquals(font, store.files(basics)["game/fonts/a.ttf"])
     }
 
     @Test
-    fun `a download removes the bundles nothing has read for a month`() {
-        dir.mkdirs()
-        val old = dir.resolve("old.bundle").apply { writeText("x") }.also { it.setLastModified(1_000) }
-        val recent = dir.resolve("recent.bundle").apply { writeText("x") }
-        store().files(basics)
-        assertFalse(old.exists())
-        assertTrue(recent.exists())
-    }
-
-    @Test
-    fun `basics txt names the bundle and what's in it`() {
-        val read = Basics.parse("# a comment\nsha256 ab12\nfolder game/fonts/\nfolder game/marks/\n")
-        assertEquals("b/ab12.bundle", read.path)
-        assertTrue("game/fonts/a.ttf" in read)
-        assertFalse("game/designs.tsv" in read)
-    }
-
-    @Test
-    fun `the addresses are this computer's settings, or none`() {
-        dir.mkdirs()
-        val file = dir.resolve("hosting.properties").apply { writeText("packsUrl=https://packs.example/\nsite=\n") }
-        assertEquals("https://packs.example/", HostingSettings(file).packsUrl)
-        assertNull(HostingSettings(file).site)
-        assertNull(HostingSettings(dir.resolve("none")).packsUrl)
+    fun `the packs' address is this computer's setting, or none`() {
+        assertEquals("https://packs.example/", HostingSettings("# a comment\npacksUrl=https\\://packs.example/\n").packsUrl)
+        assertNull(HostingSettings("packsUrl=\n").packsUrl)
+        assertNull(HostingSettings("").packsUrl)
     }
 }

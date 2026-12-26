@@ -1,10 +1,13 @@
 import com.isycat.cardstudio.gradle.BasicsTask
+import com.isycat.cardstudio.gradle.BasicsSource
 import com.isycat.cardstudio.gradle.CheckBasics
 import com.isycat.cardstudio.gradle.PackBasics
 import com.isycat.cardstudio.gradle.UnpackBasics
+import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 
 // For a card plugin's :model module: the fonts, symbols and card designs the plugin draws with are kept out of its
-// repository, in a bundle the kit downloads once (the kit's Basics). The module's `<plugin>/basics.txt` names the bundle.
+// repository, in a bundle the kit downloads once (the kit's Basics). The module's `<plugin>/basics.txt` names the bundle,
+// and the module's code gets it as the constant BASICS.
 //   gradlew unpackBasics  writes the bundle's files into the plugin's basics/ folder, which git ignores, to edit them
 //   gradlew packBasics    makes a new bundle of that folder, and names it in basics.txt
 // The new bundle goes up with card-studio-web's deployPacks. `check` fails when such a file is in the repository, but
@@ -26,6 +29,17 @@ tasks.register<UnpackBasics>("unpackBasics") {
 }
 tasks.register<PackBasics>("packBasics") {
     description = "Makes a new bundle of the files in basics/, and names it in basics.txt"
+}
+
+val basicsSource by tasks.registering(BasicsSource::class) {
+    description = "Writes the constant that names the plugin's bundle"
+    pin.fileProvider(pinFile)
+    // Known once the module's build script has run.
+    packageName.set(provider { "${project.group}.model" })
+    sources.set(layout.buildDirectory.dir("generated/basics"))
+}
+plugins.withId("org.jetbrains.kotlin.multiplatform") {
+    the<KotlinMultiplatformExtension>().sourceSets.named("commonMain") { kotlin.srcDir(basicsSource) }
 }
 
 val checkBasics by tasks.registering(CheckBasics::class) {

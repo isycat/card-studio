@@ -4,34 +4,28 @@
 package com.isycat.cardstudio.kit.platform
 
 import com.isycat.cardstudio.kit.io.Basics
-import com.isycat.cardstudio.kit.io.BundledFiles
 import com.isycat.cardstudio.kit.io.Tar
 import com.isycat.cardstudio.kit.pictures.PictureFile
 import com.isycat.cardstudio.kit.pictures.betweenPieces
+import com.isycat.cardstudio.kit.pictures.bytesOf
 import com.isycat.cardstudio.kit.pictures.onDecoding
-import com.isycat.compose.web.bytesOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.await
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import org.khronos.webgl.Int8Array
 import kotlin.js.Promise
 
 /**
- * The web app's site, as the generators read it: the files they carry, under `res/` as its `res/index.txt` lists them,
- * and the asset packs, each file kept once and found by its pack's manifest under `m/` ([PackManifest]). The packs may
- * be kept elsewhere, as the hosted site keeps them in a storage bucket: the page names where in its `cardstudio-packs`
- * meta tag; else they're the site's own `assets/`.
+ * Where the browser gets the card designs' files from: the asset packs, each file kept once and found by its pack's
+ * manifest under `m/` ([PackManifest]), and the plugins' bundles ([Basics]). The page names the address in its
+ * `cardstudio-packs` meta tag, as a hosted page does whose packs are in a storage bucket; else it's the site's own `assets/`.
  */
-object SiteFiles {
-    private const val RESOURCES = "res/"
+object PackSite {
     private const val PACKS = "assets/"
     private const val PIECE = 512 * 1024
-    private val loaded = mutableSetOf<String>()
 
     init {
         onDecoding = { began -> if (began) PageWork.begin() else PageWork.end() }
@@ -46,22 +40,10 @@ object SiteFiles {
     /** Where the packs are: the page's `cardstudio-packs` meta tag, or the site's own `assets/`. */
     private val packs: String by lazy { packsMeta()?.takeIf { it.isNotBlank() }?.let { if (it.endsWith('/')) it else "$it/" } ?: PACKS }
 
-    /**
-     * What the site has at [path] (`res/…`, or `assets/<pack>/<path in the pack>`), or null when it has nothing there
-     * (it answers 404, or the pack's manifest has no such file). Fails when it can't be asked or answers otherwise, as
-     * while its server restarts: worth trying again.
-     */
-    suspend fun file(path: String): ByteArray? = addressOf(path)?.let { fetched(it) }
+    // Where the file at [path] in [pack] is; null when the pack has no such file.
+    private suspend fun addressOf(pack: String, path: String): String? = manifest(pack)?.fileFor(path)?.let { packs + it }
 
-    // Where the site has [path]; null when it's in a pack that has no such file.
-    private suspend fun addressOf(path: String): String? {
-        if (!path.startsWith(PACKS)) return path
-        val inPack = path.removePrefix(PACKS)
-        val file = manifest(inPack.substringBefore('/'))?.fileFor(inPack.substringAfter('/')) ?: return null
-        return packs + file
-    }
-
-    private suspend fun fetched(url: String): ByteArray? = fetchOrNull(url).await<JsAny?>()?.let(::bytesOf)
+    private suspend fun fetched(url: String): ByteArray? = fetchOrNull(url).await<JsAny?>()?.let { bytesOf(it.unsafeCast<Int8Array>()) }
 
     // The pack's manifest; null when the site has none. One that couldn't be fetched is asked for again next time.
     private suspend fun manifest(pack: String): PackManifest? {
@@ -78,57 +60,37 @@ object SiteFiles {
         }
     }
 
-    /** What the site has at [path], or null when it has nothing there, tried until it answers ([Backoff]). */
-    suspend fun fileWhenReachable(path: String): ByteArray? = Backoff.retried { file(path) }
-
-    /** The picture file the site has at [path], as [fileWhenReachable] finds it. */
-    suspend fun pictureWhenReachable(path: String): PictureFile? = PageWork.during {
-        Backoff.retried {
-            addressOf(path)?.let { fetchOrNull(it).await<JsAny?>() }?.let { PictureFile(it.unsafeCast<Int8Array>()) }
-        }
-    }
-
-    /** Whether every file under [prefix] has been [load]ed. */
-    fun has(prefix: String): Boolean = prefix in loaded
-
     /**
-     * Fetches every file the site carries under [prefix] (`riftbound/`) into [BundledFiles]. It fails if the site can't
-     * be reached for any of them, keeping the ones it fetched, so trying again fetches only the rest. One the site turns
-     * out not to have is left out, and said so in the browser's console. The plugin's basics ([Basics]) are fetched too.
+     * The picture file at [path] in the asset pack called [pack], tried until the site answers ([Backoff]); null when the
+     * pack has no such file.
      */
-    suspend fun load(prefix: String) {
-        if (prefix in loaded) return
-        val index = file("${RESOURCES}index.txt") ?: error("The site has no list of its files")
-        val paths = index.decodeToString().lines().map { it.trim() }.filter { it.startsWith(prefix) }
-        coroutineScope {
-            paths.filterNot(BundledFiles::has).map { path ->
-                async { file("$RESOURCES$path")?.let { BundledFiles.keep(path, it) } ?: println("The site has no $RESOURCES$path") }
-            }.awaitAll()
+    suspend fun picture(pack: String, path: String): PictureFile? = PageWork.during {
+        Backoff.retried {
+            addressOf(pack, path)?.let { fetchOrNull(it).await<JsAny?>() }?.let { PictureFile(it.unsafeCast<Int8Array>()) }
         }
-        loadBasics(prefix)
-        loaded += prefix
     }
 
-    // The plugin's basics bundle, from where the packs are. Its address names its content, so the browser caches it for good.
-    private suspend fun loadBasics(prefix: String) {
-        val basics = BundledFiles.read(Basics.pinPath(prefix))?.decodeToString()?.let(Basics::parse) ?: return
+    /** The files of the bundle [basics], by path. Its address names its content, so the browser caches it for good. */
+    suspend fun bundle(basics: Basics): Map<String, ByteArray> = PageWork.during {
         val bundle = fetchOrNull(packs + basics.path).await<JsAny?>() ?: error("The site doesn't have the card designs")
+        val files = HashMap<String, ByteArray>()
         var sincePause = 0
         Tar.files(inPieces(gunzipped(bundle).await())).forEach { (path, bytes) ->
-            BundledFiles.keep(path, bytes)
+            files[path] = bytes
             sincePause += bytes.size
             if (sincePause >= PIECE) {
                 sincePause = 0
                 pause()
             }
         }
+        files
     }
 
     // [array]'s bytes, copied a piece at a time: a whole bundle at once would hold up the page.
     private suspend fun inPieces(array: JsAny): ByteArray {
         val bytes = ByteArray(sizeOf(array))
         for (from in bytes.indices step PIECE) {
-            bytesOf(part(array, from, minOf(from + PIECE, bytes.size))).copyInto(bytes, from)
+            bytesOf(part(array, from, minOf(from + PIECE, bytes.size)).unsafeCast<Int8Array>()).copyInto(bytes, from)
             pause()
         }
         return bytes

@@ -13,7 +13,6 @@ val editorHost: String by rootProject.extra
 kotlin {
     jvmToolchain(21)
     compilerOptions {
-        // LocalFile is an expected class: java.io.File itself on the desktop.
         freeCompilerArgs.add("-Xexpect-actual-classes")
     }
     jvm()
@@ -30,6 +29,17 @@ kotlin {
         }
     }
 
+    // Every target but the browser reads a computer's files.
+    @OptIn(org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi::class)
+    applyDefaultHierarchyTemplate {
+        common {
+            group("disk") {
+                withJvm()
+                group("native")
+            }
+        }
+    }
+
     sourceSets {
         // Skia, for the pictures cards draw (PictureCache): what Compose draws with, without Compose itself, so a renderer
         // that depends only on this module (PTCG's, which the web app uses without the editor) can share it. The version
@@ -37,6 +47,9 @@ kotlin {
         commonMain.dependencies {
             // com.isycat.compose's build of it adds Linux and Windows (Kotlin/Native); elsewhere it is JetBrains' own.
             api("com.isycat.compose:skiko:0.156.1-4")
+            // The files a program reads and writes, as the editor host has them.
+            api("com.isycat:toolkit-files:$editorHost")
+            api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
         }
         // The browser's ArrayBuffer, which Skia takes decoded pixels in (PictureDecoding); the version skiko brings.
         if (gradle.parent != null || hasProperty("browser")) {
@@ -44,15 +57,16 @@ kotlin {
                 implementation("org.jetbrains.kotlinx:kotlinx-browser:0.5.0")
             }
         }
-        nativeMain.dependencies {
-            // The computer's files, as the editor host reads and writes them.
-            api("com.isycat:toolkit-files:$editorHost")
+        getByName("diskMain").dependencies {
             // The system's web client, for the bundles.
             implementation("com.isycat:toolkit-shell:$editorHost")
+        }
+        nativeMain.dependencies {
             implementation("org.jetbrains.kotlinx:atomicfu:0.28.0")
         }
         jvmTest.dependencies {
             implementation(kotlin("test"))
+            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
         }
     }
 }

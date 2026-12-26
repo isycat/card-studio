@@ -4,7 +4,7 @@ package com.isycat.cardstudio.kit.platform
  * A pack's manifest, as the web app's site publishes its asset packs: each file kept once, however many names it goes by,
  * and for each pack its manifest (`m/<pack>.tsv`), every name the app asks for and where its file is kept, from where
  * the packs are. A name is kept as its [key], so the manifest carries no names. card-studio-web writes them (its :packs
- * module, and its deployPacks); [SiteFiles] reads them.
+ * module, and its deployPacks); PackSite reads them.
  */
 class PackManifest private constructor(private val files: Map<String, String>) {
     /** Where the file [path] (a path in the pack) is kept, from where the packs are; null when the pack has nothing there. */

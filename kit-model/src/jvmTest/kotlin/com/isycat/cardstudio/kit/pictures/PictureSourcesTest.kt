@@ -1,11 +1,11 @@
 package com.isycat.cardstudio.kit.pictures
 
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import toolkit.files.FilePath
 
 class PictureSourcesTest {
     private val sources = PictureSources()
@@ -23,11 +23,11 @@ class PictureSourcesTest {
 
     @Test
     fun `a relative path is read from the card's folder, a whole one as it is`() {
-        val dir = File("cards").absoluteFile
-        assertEquals(File(dir, "art/x.png").normalize(), sources.fileFor("art/../art/x.png", dir))
-        assertEquals(File("art/x.png"), sources.fileFor("art/x.png", null))
-        assertEquals(File("/home/x.png"), sources.fileFor("/home/x.png", dir))
-        assertEquals(File("""C:\art\x.png"""), sources.fileFor("""C:\art\x.png""", dir))
+        val dir = FilePath.of("/home/cards")
+        assertEquals(FilePath.of("/home/cards/art/x.png"), sources.fileFor("art/../art/x.png", dir))
+        assertEquals(FilePath.of("art/x.png"), sources.fileFor("art/x.png", null))
+        assertEquals(FilePath.of("/home/x.png"), sources.fileFor("/home/x.png", dir))
+        assertEquals(FilePath.of("""C:\art\x.png"""), sources.fileFor("""C:\art\x.png""", dir))
         assertNull(sources.fileFor("https://example.com/x.png", dir))
     }
 
@@ -37,6 +37,7 @@ class PictureSourcesTest {
             override fun isFile(path: String) = super.isFile(path) && !path.startsWith("library:")
         }
         assertNull(game.fileFor("library:frame", null))
-        assertEquals(File("x.png").absoluteFile.normalize().path, game.pathFor(File("./x.png")))
+        assertEquals("/home/cards/x.png", game.wholePath("./x.png", FilePath.of("/home/cards")))
+        assertEquals("library:frame", game.wholePath("library:frame", FilePath.of("/home/cards")))
     }
 }

@@ -1,5 +1,6 @@
 package com.isycat.cardstudio.layered
 
+import com.isycat.cardstudio.layered.afphoto.AffinityTemplate
 import com.isycat.cardstudio.layered.afphoto.AfphotoWriter
 import com.isycat.cardstudio.layered.afphoto.Archive
 import com.isycat.cardstudio.layered.afphoto.PlainZlib
@@ -16,9 +17,9 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** What the browser writes layered files with, checked against the desktop's own readers and writers. */
+/** What native programs and the browser write layered files with, checked against Java's readers and writers. */
 class BrowserFilesTest {
-    private val template = javaClass.getResourceAsStream("/com/isycat/cardstudio/layered/afphoto/template.afphoto")!!.readBytes()
+    private val template = javaClass.getResourceAsStream("/template-compressed.afphoto")!!.readBytes()
 
     // Runs a whole Zstandard block long, the bytes between them random, and the edges of blocks and frames.
     private val samples = listOf(
@@ -88,11 +89,11 @@ class BrowserFilesTest {
     }
 
     /**
-     * The template the web app serves (layered-export/src/wasmJsMain/resources/layered/template.afphoto) is this module's
-     * own, with its document stored as it is: the browser has no Zstandard reader. `-PbrowserTemplate=<file>` writes it.
+     * The template documents are made from (layered-export/template/template.afphoto) is the one Affinity saved, with its
+     * document stored as it is: only Java has a Zstandard reader. `-PbrowserTemplate=<file>` writes it.
      */
     @Test
-    fun `the browser's template is the desktop's, its document stored`() {
+    fun `the template is the one Affinity saved, its document stored`() {
         val archive = Archive.load(template)
         val tables = archive.tables.map { table ->
             Table(
@@ -110,7 +111,7 @@ class BrowserFilesTest {
         archive.tables += tables
         val expected = archive.toByteArray()
         System.getProperty("layered.browserTemplate")?.let { File(it).writeBytes(expected) }
-        val served = File("src/wasmJsMain/resources/layered/template.afphoto").readBytes()
+        val served = AffinityTemplate.bytes
         assertContentEquals(expected, served, "Write it again with -PbrowserTemplate=<that file>")
         val doc = Archive.load(served).head().getValue("doc.dat")
         assertEquals(0, doc.comp)
@@ -118,8 +119,8 @@ class BrowserFilesTest {
     }
 
     @Test
-    fun `the browser's template makes the same document as the desktop's`() {
-        val served = File("src/wasmJsMain/resources/layered/template.afphoto").readBytes()
+    fun `the template makes the same document as the one Affinity saved`() {
+        val served = AffinityTemplate.bytes
         fun document(template: ByteArray) =
             AfphotoWriter(template, 64, 48, now = 1, newId = { "ID" }, dateStamp = { "2026-01-01T00:00:00+0000" })
                 .apply { add(PixelLayer("Frame", 2, 2, ByteArray(16) { -1 }, 3, 4)) }

@@ -4,15 +4,11 @@ import com.isycat.cardstudio.kit.platform.ConcurrentMap
 import com.isycat.cardstudio.kit.platform.Deflate
 import com.isycat.cardstudio.kit.platform.locked
 import com.isycat.cardstudio.kit.platform.set
-import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.toKString
-import platform.posix.getenv
 import toolkit.files.Disk
 import toolkit.files.FileKind
 import toolkit.files.FilePath
 import toolkit.files.Sha256
 import toolkit.files.programDirectory
-import toolkit.files.userHome
 import toolkit.shell.Web
 
 /**
@@ -58,17 +54,12 @@ class BasicsStore(
     companion object {
         /** The bundles of the program running: beside it in `basics/`, and in `~/.cardstudio/basics` or the folder CARDSTUDIO_BASICS names. */
         val shared: BasicsStore by lazy {
-            val dir = environment("CARDSTUDIO_BASICS")?.let(FilePath::of) ?: SETTINGS.resolve("basics")
+            val dir = environmentVariable("CARDSTUDIO_BASICS")?.let(FilePath::of)
+                ?: checkNotNull(settingsFolder) { "The system names no home directory" }.resolve("basics")
             BasicsStore(dir, HostingSettings.shared.packsUrl, programDirectory()?.resolve("basics"))
         }
     }
 }
-
-/** The person's folder of the card plugins' settings, `~/.cardstudio`. */
-internal val SETTINGS: FilePath by lazy { checkNotNull(userHome()) { "The system names no home directory" }.resolve(".cardstudio") }
-
-@OptIn(ExperimentalForeignApi::class)
-private fun environment(name: String): String? = getenv(name)?.toKString()?.takeIf { it.isNotBlank() }
 
 /** What the gzip file [bytes] holds (RFC 1952), one member. */
 private fun gunzip(bytes: ByteArray): ByteArray {

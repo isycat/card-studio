@@ -16,14 +16,11 @@ class HostingSettings(text: String) {
     /** `packsUrl=`: the address the packs and the [Basics] bundles are kept at. */
     val packsUrl: String? get() = values["packsUrl"]?.takeIf { it.isNotEmpty() }
 
-    /** `site=`: the web app's address, where card links open. */
-    val site: String? get() = values["site"]?.takeIf { it.isNotEmpty() }
-
     companion object {
         /** This computer's. */
         val shared: HostingSettings by lazy {
-            val file = SETTINGS.resolve("hosting.properties")
-            HostingSettings(if (Disk.kind(file) == FileKind.FILE) Disk.read(file).decodeToString() else "")
+            val file = settingsFolder?.resolve("hosting.properties")?.takeIf { Disk.kind(it) == FileKind.FILE }
+            HostingSettings(file?.let(Disk::read)?.decodeToString().orEmpty())
         }
     }
 }

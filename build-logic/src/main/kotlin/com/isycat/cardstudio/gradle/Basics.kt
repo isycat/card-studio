@@ -12,6 +12,7 @@ import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
@@ -119,6 +120,40 @@ abstract class PackBasics : BasicsTask() {
 
     private companion object {
         const val KB = 1024
+    }
+}
+
+/** Writes the Kotlin constant `BASICS`, the kit's Basics that [pin] describes: native programs have no resources to read it from. */
+@DisableCachingByDefault(because = "It writes a few lines")
+abstract class BasicsSource : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val pin: RegularFileProperty
+
+    /** The package the constant is in. */
+    @get:Input
+    abstract val packageName: Property<String>
+
+    @get:OutputDirectory
+    abstract val sources: DirectoryProperty
+
+    @TaskAction
+    fun write() {
+        val basics = BasicsPin(pin.get().asFile)
+        val folders = basics.folders.joinToString(", ") { "\"$it\"" }
+        val file = sources.get().file(packageName.get().replace('.', '/') + "/PluginBasics.kt").asFile
+        file.parentFile.mkdirs()
+        file.writeText(
+            """
+            package ${packageName.get()}
+
+            import com.isycat.cardstudio.kit.io.Basics
+
+            /** The bundle that basics.txt names. */
+            internal val BASICS = Basics("${checkNotNull(basics.sha256) { "basics.txt names no bundle yet" }}", listOf($folders))
+
+            """.trimIndent(),
+        )
     }
 }
 
