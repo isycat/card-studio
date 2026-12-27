@@ -13,6 +13,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
 
@@ -37,6 +38,21 @@ fun Modifier.pinchToZoom(view: PreviewView): Modifier = also { listenForWheelNot
                 event.changes.forEach { it.consume() }
             }
         } while (event.changes.any { it.pressed })
+    }
+}
+
+/** Dragging with the middle button moves the card. */
+internal fun Modifier.middleDragPans(view: PreviewView): Modifier = pointerInput(view) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent()
+            val change = event.changes.first()
+            val moved = change.position - change.previousPosition
+            if (event.type == PointerEventType.Move && event.buttons.isTertiaryPressed && moved != Offset.Zero) {
+                view.pan(moved)
+                change.consume()
+            }
+        }
     }
 }
 

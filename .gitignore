@@ -24,7 +24,6 @@ replay_pid*
 .gradle/
 build/
 !gradle/wrapper/gradle-wrapper.jar
-!compose-lib/gradle/wrapper/gradle-wrapper.jar
 
 # IDE
 .idea/

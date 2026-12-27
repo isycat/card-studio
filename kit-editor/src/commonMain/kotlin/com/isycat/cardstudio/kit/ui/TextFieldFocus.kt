@@ -29,9 +29,9 @@ object TextFieldFocus {
     }
 }
 
-/** Tells [TextFieldFocus] when this text field has focus. */
+/** Tells [TextFieldFocus] when this text field, or the one within this, has focus. */
 fun Modifier.textFieldFocus(): Modifier = composed {
     val field = remember { Any() }
     DisposableEffect(field) { onDispose { TextFieldFocus.release(field) } }
-    onFocusChanged { if (it.isFocused) TextFieldFocus.take(field) else TextFieldFocus.release(field) }
+    onFocusChanged { if (it.hasFocus) TextFieldFocus.take(field) else TextFieldFocus.release(field) }
 }

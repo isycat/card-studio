@@ -24,17 +24,8 @@ dependencyResolutionManagement {
 
 rootProject.name = "card-studio"
 
-// compose-lib is a shared component library, consumed as a composite build so local
-// changes are picked up immediately. The explicit substitution maps the published
-// coordinate to the local project so new local components are visible without publishing.
-includeBuild("compose-lib") {
-    dependencySubstitution {
-        substitute(module("com.isycat.compose:compose-lib")).using(project(":"))
-    }
-}
-
 // eufymake-lib writes eufyMake Studio projects (.empf), for the eufyMake export plugin. It's its own repository,
-// a submodule consumed as a composite build too, always at the commit this repository pins.
+// a submodule consumed as a composite build, always at the commit this repository pins.
 check(file("eufymake-lib/settings.gradle.kts").isFile) { "eufymake-lib isn't checked out: run `git submodule update --init`" }
 includeBuild("eufymake-lib") {
     dependencySubstitution {
@@ -46,14 +37,14 @@ includeBuild("eufymake-lib") {
 include(":core")
 // Layered .psd and .afphoto files, for the plugins' exports (no Compose dependency either).
 include(":layered-export")
-// What the card editor plugins share, bundled into each plugin like layered-export: the icon markup card text is written
-// in (no Compose), and the editor (panel controls, icon text fields, dialogs, undo).
+// What the card editors share: the icon markup card text is written in (no Compose), and the editor (its panels, the
+// card's view, pictures, exports and undo), a module of the editor module host.
 include(":kit-model")
 include(":kit-editor")
-// The contract between a shell (this app, or the web app) and the card generators in its tabs, for every platform.
-include(":generator-api")
-// A stand-in for this app, for a card plugin's `run` and screenshot tests.
-include(":kit-dev")
+// What the kit's and the card plugins' tests share.
+include(":kit-testing")
+// A card file as the pictures it's printed from, for the programs that print cards.
+include(":card-files")
 // The shell the desktop app and the web app share: the theme, the new tab and the title bar tabs' order.
 include(":studio-shell")
 include(":app")

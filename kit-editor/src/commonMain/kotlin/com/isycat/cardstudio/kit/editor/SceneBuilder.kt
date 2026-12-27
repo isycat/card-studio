@@ -5,29 +5,27 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import com.isycat.cardstudio.kit.platform.PageWork
-import com.isycat.cardstudio.kit.platform.singleThread
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withContext
 
 /**
- * Renders a card editor's scenes on one dedicated thread and publishes the newest on the main thread.
+ * Renders a card editor's scenes on the scene thread and publishes the newest on the UI thread.
  *
  * [render] turns a key (the card, plus anything else the drawing depends on) into a scene. It runs only on the scene
- * thread ([dispatcher], named [threadName]): text layout and picture decoding aren't thread-safe, so the preview,
- * exports and thumbnails all use that thread. [prepare] does a key's longest work before it's rendered, there too, and
+ * thread ([dispatcher], one for all of a game's cards): text layout and picture decoding aren't thread-safe, so the
+ * preview, exports and thumbnails all use that thread. [prepare] does a key's longest work before it's rendered, there too, and
  * may pause so the browser's one thread can draw (the kit's `pause`); [render] finds it done.
  */
-class SceneBuilder<K : Any, S : Any>(threadName: String, private val prepare: suspend (K) -> Unit, private val render: (K) -> S) {
-    constructor(threadName: String, render: (K) -> S) : this(threadName, prepare = {}, render)
+class SceneBuilder<K : Any, S : Any>(
+    val dispatcher: CoroutineDispatcher,
+    private val prepare: suspend (K) -> Unit = {},
+    private val render: (K) -> S,
+) {
 
-    /** The scene thread. Pass it where a kit component reads pictures (thumbnails). */
-    val dispatcher: CoroutineDispatcher by lazy { singleThread(threadName) }
-
-    /** The newest scene, or null before the first is rendered or while there's no key. Set on the main thread. */
+    /** The newest scene, or null before the first is rendered or while there's no key. Set on the UI thread. */
     var scene by mutableStateOf<S?>(null)
         private set
 
@@ -39,9 +37,9 @@ class SceneBuilder<K : Any, S : Any>(threadName: String, private val prepare: su
      * Renders a scene for each change to [key] or [version] (for example pictures loaded) until cancelled. A change is
      * rendered as soon as the scene thread is free: changes made while a scene renders are folded into one, the newest,
      * rendered next. So a drag redraws the card as fast as it can be rendered, and no scene is rendered that's out of
-     * date before it starts. The previous scene stays published while the next one renders.
+     * date before it starts. The previous scene stays published while the next one renders. Call it on the UI thread.
      */
-    suspend fun follow(key: () -> K?, version: () -> Any? = { null }) = withContext(Dispatchers.Main) {
+    suspend fun follow(key: () -> K?, version: () -> Any? = { null }) {
         // Counts changes, so a published scene clears [busy] only when no newer change is waiting.
         var changes = 0L
         snapshotFlow { key() to version() }

@@ -8,6 +8,9 @@ plugins {
 
 group = "com.isycat.cardstudio"
 
+// The version the editor host brings (gradle/host.gradle.kts).
+val composeLib: String by rootProject.extra
+
 kotlin {
     jvmToolchain(21)
     jvm()
@@ -23,7 +26,7 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
-            api("com.isycat.compose:compose-lib:1.0.2-SNAPSHOT")
+            api("com.isycat.compose:compose-lib:$composeLib")
             api(compose.runtime)
             api(compose.foundation)
             api(compose.ui)

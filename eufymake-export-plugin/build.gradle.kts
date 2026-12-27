@@ -10,11 +10,14 @@ kotlin {
     jvmToolchain(21)
 }
 
+// The version the editor host brings (gradle/host.gradle.kts).
+val composeLib: String by rootProject.extra
+
 dependencies {
     // cardSTUDIO provides all of these when it loads the plugin, so the plugin bundles only its own classes and
     // eufymake-lib's (see the jar below).
     compileOnly(project(":plugin-api"))
-    compileOnly("com.isycat.compose:compose-lib:1.0.2-SNAPSHOT")
+    compileOnly("com.isycat.compose:compose-lib:$composeLib")
     compileOnly(compose.desktop.currentOs)
     compileOnly(compose.material3)
     compileOnly(compose.materialIconsExtended)

@@ -8,26 +8,29 @@ import kotlin.test.assertTrue
 
 class HistoryTest {
     private var clock = 0L
-    private val history = History<Int>(limit = 3, coalesceMillis = 1000, now = { clock })
+    private val history = History(0, saved = 0, limit = 3, coalesceMillis = 1000, now = { clock })
 
     @Test
     fun `undo goes back and redo comes forward again`() {
         history.record(1)
         history.record(2)
-        assertEquals(2, history.undo(3))
-        assertEquals(1, history.undo(2))
-        assertNull(history.undo(1))
-        assertEquals(2, history.redo(1))
-        assertEquals(3, history.redo(2))
+        history.undo()
+        assertEquals(1, history.state)
+        history.undo()
+        assertEquals(0, history.state)
+        assertNull(history.undo())
+        history.redo()
+        history.redo()
+        assertEquals(2, history.state)
         assertFalse(history.canRedo)
     }
 
     @Test
     fun `a new edit clears what could be redone`() {
         history.record(1)
-        history.undo(2)
+        history.undo()
         assertTrue(history.canRedo)
-        history.record(1)
+        history.record(2)
         assertFalse(history.canRedo)
     }
 
@@ -38,9 +41,10 @@ class HistoryTest {
         history.record(2, key = "name")
         clock += 2000
         history.record(3, key = "name")
-        assertEquals(3, history.undo(4))
-        assertEquals(1, history.undo(3))
-        assertFalse(history.canUndo)
+        history.undo()
+        assertEquals(2, history.state)
+        history.undo()
+        assertEquals(0, history.state)
     }
 
     @Test
@@ -52,28 +56,30 @@ class HistoryTest {
         history.endStep()
         history.record(3)
         history.endStep()
-        assertEquals(1, history.undo(4))
+        history.undo()
+        assertEquals(0, history.state)
         assertFalse(history.canUndo)
     }
 
     @Test
     fun `only the last edits up to the limit are kept`() {
         (1..5).forEach { history.record(it) }
-        assertEquals(5, history.undo(6))
-        assertEquals(4, history.undo(5))
-        assertEquals(3, history.undo(4))
-        assertNull(history.undo(3))
+        while (history.undo() != null) Unit
+        assertEquals(2, history.state)
+        assertEquals(-1, history.savedAt)
     }
 
     @Test
-    fun `rewrite changes every remembered state`() {
+    fun `saving carries what it changed into every remembered state`() {
         history.record(1)
         history.record(2)
-        history.undo(3)
-        history.rewrite { it * 10 }
-        assertEquals(10, history.undo(20))
-        assertEquals(20, history.redo(10))
-        assertEquals(30, history.redo(20))
+        history.undo()
+        history.saved(10) { it * 10 }
+        assertEquals(10, history.state)
+        assertEquals(1, history.savedAt)
+        history.redo()
+        assertEquals(20, history.state)
+        assertEquals(1, history.savedAt)
     }
 
     @Test
@@ -83,17 +89,20 @@ class HistoryTest {
         history.record(2, name = "Add picture")
         history.record(3, name = "Add picture")
         history.endStep()
-        assertEquals("Add pictures", history.undoName)
-        history.undo(4)
-        assertEquals("Add pictures", history.redoName)
-        assertEquals("Change name", history.undoName)
-        history.redo(2)
-        assertEquals("Add pictures", history.undoName)
+        assertEquals("Undo add pictures", history.undoLabel)
+        history.undo()
+        assertEquals("Redo add pictures", history.redoLabel)
+        assertEquals("Undo change name", history.undoLabel)
+        history.redo()
+        assertEquals("Undo add pictures", history.undoLabel)
     }
 
     @Test
-    fun `an edit that gives no name is "Edit card"`() {
-        history.record(1)
-        assertEquals(History.UNNAMED, history.undoName)
+    fun `the history can be stepped to any depth`() {
+        (1..3).forEach { history.record(it) }
+        history.jumpTo(1)
+        assertEquals(1, history.state)
+        history.jumpTo(3)
+        assertEquals(3, history.state)
     }
 }

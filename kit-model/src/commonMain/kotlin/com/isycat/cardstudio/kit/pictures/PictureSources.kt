@@ -1,9 +1,7 @@
 package com.isycat.cardstudio.kit.pictures
 
-import com.isycat.cardstudio.kit.io.LocalFile
-import com.isycat.cardstudio.kit.io.isAbsolutePath
-import com.isycat.cardstudio.kit.io.localFile
-import com.isycat.cardstudio.kit.io.wholePath
+import toolkit.files.FilePath
+import toolkit.files.shown
 
 /**
  * How a card names its pictures in its file: by a file's whole path, so the card always says exactly where each picture
@@ -23,17 +21,21 @@ open class PictureSources {
 
     fun isWeb(path: String): Boolean = path.startsWith("http://", ignoreCase = true) || path.startsWith("https://", ignoreCase = true)
 
-    /** [source] as the card stores it: the file's whole path. */
-    fun pathFor(source: LocalFile): String = wholePath(source)
+    /** [file] as the card stores it: its whole path, as the system writes it. */
+    fun pathFor(file: FilePath): String = file.shown
 
-    /** The file a stored [path] points at, reading relative paths from [cardDir]; null when it isn't a file ([isFile]). */
-    fun fileFor(path: String, cardDir: LocalFile?): LocalFile? {
-        if (!isFile(path)) return null
-        return if (isWhole(path) || cardDir == null) localFile(path) else localFile(cardDir, path)
+    /** The file a stored [path] points at, reading relative paths from [folder]; null when it isn't a file ([isFile]). */
+    fun fileFor(path: String, folder: FilePath?): FilePath? = when {
+        !isFile(path) -> null
+        isWhole(path) || folder == null -> FilePath.of(path)
+        else -> folder.resolve(path)
     }
 
+    /** [path] made whole, when it names a file relative to [folder]; any other source as it is. */
+    fun wholePath(path: String, folder: FilePath): String = if (isFile(path) && !isWhole(path)) pathFor(folder.resolve(path)) else path
+
     /** A whole path on any system (`C:\art\x.png`, `\\server\x.png`, `/home/x.png`), not one relative to a folder. */
-    protected fun isWhole(path: String): Boolean = isAbsolutePath(path) || WHOLE.containsMatchIn(path)
+    private fun isWhole(path: String): Boolean = WHOLE.containsMatchIn(path)
 
     private companion object {
         val WHOLE = Regex("""^([A-Za-z]:[\\/]|[\\/])""")

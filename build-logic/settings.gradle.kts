@@ -13,6 +13,8 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
         maven("https://maven.pkg.jetbrains.space/public/p/compose/dev")
+        // The editor host's packages, read for compose-lib's version (../gradle/host.gradle.kts).
+        maven("https://repo.isycat.com") { content { includeGroupAndSubgroups("com.isycat") } }
     }
 }
 

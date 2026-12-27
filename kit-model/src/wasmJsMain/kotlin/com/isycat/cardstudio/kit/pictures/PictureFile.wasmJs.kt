@@ -35,7 +35,7 @@ internal fun jsBytesOf(bytes: ByteArray, from: Int = 0, size: Int = bytes.size):
 private fun copyOutOfMemory(memory: JsAny, at: Int, size: Int): Int8Array = js("new Int8Array(memory.buffer, at, size).slice()")
 
 // [array] copied into Kotlin: all at once into the module's memory, then into the array.
-private fun bytesOf(array: Int8Array): ByteArray = withScopedMemoryAllocator { memory ->
+internal fun bytesOf(array: Int8Array): ByteArray = withScopedMemoryAllocator { memory ->
     val at = memory.allocate(array.length.coerceAtLeast(1))
     copyIntoMemory(wasmMemory, array, at.address.toInt())
     ByteArray(array.length) { (at + it).loadByte() }

@@ -1,11 +1,10 @@
 package com.isycat.cardstudio.kit.editor
 
-import com.isycat.cardstudio.generator.GeneratorCard
-import com.isycat.cardstudio.kit.editor.CardActions.Companion.moved
-import com.isycat.cardstudio.kit.platform.LayeredPart
+import com.isycat.cardstudio.cards.Card
 import com.isycat.cardstudio.kit.ui.PictureColour
 import com.isycat.cardstudio.kit.ui.PicturePlace
 import com.isycat.cardstudio.kit.ui.PicturePlaces
+import com.isycat.cardstudio.layered.PixelLayer
 
 /**
  * A card's stack of pictures, bottom first, as [CardActions] edits it. Index `i` is the picture the editor picks as
@@ -17,6 +16,9 @@ interface PictureLayers<C> : PicturePlaces<C> {
     /** [card] with a picture for each of [sources] on top, in order. */
     fun added(card: C, sources: List<String>): C
 
+    /** What picture [index] is read from; null where the card has none there. */
+    fun sourceOf(card: C, index: Int): String?
+
     fun removed(card: C, index: Int): C
 
     fun moved(card: C, from: Int, to: Int): C
@@ -26,7 +28,7 @@ interface PictureLayers<C> : PicturePlaces<C> {
 }
 
 /** A layered picture for a .psd or .afphoto export: its size in pixels and its parts, bottom first. */
-class LayeredPicture(val width: Int, val height: Int, val parts: List<LayeredPart>)
+class LayeredPicture(val width: Int, val height: Int, val parts: List<PixelLayer>)
 
 /** A card as the exports draw it, fixed when the export is asked for. Each function renders on the scene thread. */
 interface ExportedCard {
@@ -36,8 +38,8 @@ interface ExportedCard {
     /** The card's parts as named layers at full print size. */
     suspend fun layers(): LayeredPicture
 
-    /** The card for cardSTUDIO's sheet, one image per layer tag. [source] is its file's path, where it has one. */
-    suspend fun sheetCard(source: String?): GeneratorCard
+    /** What the card prints on each of the printer's layers. */
+    suspend fun printed(): Card
 }
 
 /**
@@ -79,6 +81,8 @@ abstract class PictureStack<C, L> : PictureLayers<C> {
 
     final override fun count(card: C): Int = layers(card).size
 
+    final override fun sourceOf(card: C, index: Int): String? = layers(card).getOrNull(index)?.let(::sourceOf)
+
     final override fun added(card: C, sources: List<String>): C = withLayers(card, layers(card) + sources.map(::new))
 
     final override fun removed(card: C, index: Int): C = withLayers(card, layers(card).filterIndexed { i, _ -> i != index })
@@ -91,3 +95,6 @@ abstract class PictureStack<C, L> : PictureLayers<C> {
 
     final override fun placed(card: C, index: Int, place: PicturePlace): C = updated(card, index) { placed(it, place) }
 }
+
+/** This list with the one at [from] at [to] instead. */
+fun <T> List<T>.moved(from: Int, to: Int): List<T> = toMutableList().apply { add(to, removeAt(from)) }

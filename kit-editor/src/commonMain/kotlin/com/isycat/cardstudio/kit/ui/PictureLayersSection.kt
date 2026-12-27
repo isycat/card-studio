@@ -1,145 +1,227 @@
 package com.isycat.cardstudio.kit.ui
 
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AddPhotoAlternate
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
 import com.isycat.cardstudio.kit.editor.CardActions
 import com.isycat.cardstudio.kit.editor.CardDocument
 import com.isycat.cardstudio.kit.editor.PictureStack
 import com.isycat.cardstudio.kit.editor.PictureStore
 import com.isycat.cardstudio.kit.pictures.pictureName
+import com.isycat.compose.ditto.ContextMenu
+import com.isycat.compose.ditto.Ditto
+import com.isycat.compose.ditto.DittoIcons
+import com.isycat.compose.ditto.Drop
+import com.isycat.compose.ditto.FieldButton
+import com.isycat.compose.ditto.Menu
+import com.isycat.compose.ditto.MenuEntry
+import com.isycat.compose.ditto.PanelSpec
+import com.isycat.compose.ditto.ReorderList
+import com.isycat.compose.ditto.Text
+import com.isycat.compose.ditto.Tooltip
+import com.isycat.compose.ditto.pressable
+import toolkit.files.shown
 import kotlin.coroutines.CoroutineContext
 
-/** The Artwork header's button that reads every picture from its file again. */
-@Composable
-fun ReloadAllPicturesButton(actions: CardActions<*>) {
-    SmallIconButton("Reload all pictures from their files (Ctrl+R)", Icons.Outlined.Refresh) { actions.reloadPictures() }
+/** The keys of the panels [PicturePanels] gives, for the order an editor's panels stand in. */
+object PicturePanelKeys {
+    const val ARTWORK = "art"
+    const val PICTURE = "picture"
+    const val COLOUR = "picture-colour"
+    val ALL = listOf(ARTWORK, PICTURE, COLOUR)
 }
 
 /**
- * The card's picture stack in the side panel, top of the stack first. A row is picked by clicking it (or the picture
- * on the card), dragged to restack it, hidden or shown with its eye button, and removed or replaced from its menu. Below the list
- * is Add picture, then [settings] for the picked picture.
+ * The panels for a card's picture stack: Artwork, which lists it top first and adds to it, and while a picture is picked,
+ * its settings and its colour. A row is picked by pressing it (or the picture on the card), dragged to restack it, hidden
+ * or shown with its eye, and removed or replaced from its menu. A game changes what's its own by extending this.
  *
- * - [card]: the card shown ([CardDocument.shown]).
- * - [reading]: where thumbnails are read (the scene thread).
- * - [detail]: the second line of picture `index`'s row.
- * - [name]: a picture's name in its row; by default its file's name.
- * - [rowModifier]: the modifier for picture `index`'s row, for example to mark it as that picture's part.
- * - [addButtons]: the game's own add buttons, after Add picture.
+ * [store] is where the card's pictures are, and [reading] where thumbnails are read (the scene thread).
  */
-@Composable
-fun <C : Any, L> PictureLayersSection(
-    document: CardDocument<C>,
-    actions: CardActions<C>,
-    store: PictureStore<C>,
-    reading: CoroutineContext,
-    stack: PictureStack<C, L>,
-    card: C,
-    detail: (index: Int, layer: L) -> String,
-    name: (source: String) -> String = ::pictureFileName,
-    rowModifier: @Composable (index: Int) -> Modifier = { Modifier },
-    addButtons: @Composable () -> Unit = {},
-    settings: @Composable (index: Int, layer: L) -> Unit,
+abstract class PicturePanels<C : Any, L>(
+    protected val document: CardDocument<C>,
+    protected val actions: CardActions<C>,
+    private val store: PictureStore<C>,
+    private val reading: CoroutineContext,
+    private val stack: PictureStack<C, L>,
 ) {
-    val layers = stack.layers(card)
-    val picked = pictureIndex(document.picked)?.takeIf { it in layers.indices }
-    if (layers.isEmpty()) {
-        Hint("No pictures yet. Add one, or drop or paste a picture onto the card.")
-    } else {
-        // Listed top of the stack first: the row at place p is picture n-1-p.
-        val last = layers.lastIndex
-        val reorder = rememberReorderState { from, to -> actions.restackPicture(last - from, from - to) }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            layers.indices.reversed().forEach { i ->
-                key(i) {
-                    val source = stack.sourceOf(layers[i])
-                    val selected = i == picked
-                    PictureRow(
-                        store = store,
-                        source = source,
-                        name = name(source),
-                        detail = detail(i, layers[i]),
-                        selected = selected,
-                        reorder = reorder,
-                        place = last - i,
-                        count = layers.size,
-                        reading = reading,
-                        onClick = { document.picked = if (selected) null else "art:$i" },
-                        onRemove = { actions.removePicture(i) },
-                        modifier = rowModifier(i),
-                        dimmed = stack.hiddenOf(layers[i]),
-                        shownButtons = {
-                            if (stack.canHide) {
-                                val hidden = stack.hiddenOf(layers[i])
-                                SmallIconButton(
-                                    if (hidden) "Show picture" else "Hide picture",
-                                    if (hidden) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                                ) { document.setPicture(stack, i, "hidden") { stack.withHidden(it, !hidden) } }
-                            }
-                        },
-                    ) { file, close ->
-                        PictureFileMenu(
-                            file,
-                            canReload = store.canReload(source),
-                            close = close,
-                            onReload = { actions.reloadPicture(source) },
-                            onReplace = { actions.replacePicture(i) },
-                            onReveal = actions::reveal,
-                            onCopyPath = actions::copyPath,
-                        )
+    /** The second line of a picture's row: where it goes. */
+    protected abstract fun detail(card: C, index: Int, layer: L): String
+
+    /** A picture's name in its row; its file's name unless a game's own (an effect, a Pokédex picture). */
+    protected open fun name(source: String): String = pictureFileName(source)
+
+    /** The game's own add buttons, beside Add picture. */
+    @Composable
+    protected open fun AddButtons() = Unit
+
+    /** The game's rows before the picture's place: its layer in the card. */
+    @Composable
+    protected open fun LayoutRows(card: C, index: Int, layer: L) = Unit
+
+    /** The game's row for the print layers the picture goes on, before its place. */
+    @Composable
+    protected open fun PrintRows(card: C, index: Int, layer: L) = Unit
+
+    /** The game's own colour rows, after the shared ones. */
+    @Composable
+    protected open fun ColourRows(index: Int, layer: L) = Unit
+
+    /** Whether the game's own colour rows differ from their defaults, which [resetColourRows] puts back. */
+    protected open fun colourRowsChanged(layer: L): Boolean = false
+
+    protected open fun resetColourRows(layer: L): L = layer
+
+    /** Changes picture [index] with [change] as one undo step per [property], so a drag is one step. */
+    protected fun set(index: Int, property: String, change: (L) -> L) = document.setPicture(stack, index, property, change)
+
+    /** The panels for [card], the card shown. */
+    fun of(card: C): List<PanelSpec> {
+        val layers = stack.layers(card)
+        val artwork = PanelSpec(PicturePanelKeys.ARTWORK, "Artwork", actions = {
+            if (layers.isNotEmpty()) {
+                SmallIconButton("Reload all pictures from their files (Ctrl+R)", DittoIcons.Refresh) {
+                    actions.reloadPictures()
+                }
+            }
+        }) { Artwork(card, layers) }
+        val picked = pictureIndex(document.picked)?.takeIf { it in layers.indices } ?: return listOf(artwork)
+        val layer = layers[picked]
+        val changed = stack.colourOf(layer) != PictureColour() || colourRowsChanged(layer)
+        return listOf(
+            artwork,
+            // Numbered as the Artwork list shows the pictures, top first.
+            PanelSpec(PicturePanelKeys.PICTURE, pictureName(picked, layers.size)) {
+                LayoutRows(card, picked, layer)
+                PrintRows(card, picked, layer)
+                PicturePlaceSettings(stack.placeOf(layer)) { property, change ->
+                    set(picked, property) { stack.placed(it, change(stack.placeOf(it))) }
+                }
+            },
+            PanelSpec(PicturePanelKeys.COLOUR, "Colour", actions = {
+                if (changed) SmallTextButton("Reset") { resetColour(picked) }
+            }) {
+                PictureColourSettings(stack.colourOf(layer)) { property, change ->
+                    set(picked, property) { stack.coloured(it, change(stack.colourOf(it))) }
+                }
+                ColourRows(picked, layer)
+            },
+        )
+    }
+
+    private fun resetColour(index: Int) = set(index, "colour") { resetColourRows(stack.coloured(it, PictureColour())) }
+
+    @Composable
+    private fun Artwork(card: C, layers: List<L>) {
+        if (layers.isEmpty()) Hint("No pictures yet")
+        val picked = pictureIndex(document.picked)
+        // Listed top of the stack first.
+        ReorderList(
+            layers.indices.reversed().toList(),
+            { moved, to -> restack(moved.single(), to) },
+            chosen = setOfNotNull(picked),
+            gap = 2.dp,
+        ) { index -> layers.getOrNull(index)?.let { PictureRow(card, index, it, index == picked) } }
+        Row(horizontalArrangement = Arrangement.spacedBy(Ditto.sizes.gap)) {
+            AddButton("Add picture…", KitIcons.AddPicture) { actions.addPicture() }
+            AddButtons()
+        }
+    }
+
+    // [index] and [to] count from the bottom of the stack, and the list from its top: before a row is over it in the stack.
+    private fun restack(index: Int, to: Drop<Int>) {
+        val under = if (to.where == Drop.Where.Before) to.at + 1 else to.at
+        actions.movePicture(index, if (index < under) under - 1 else under)
+    }
+
+    @Composable
+    private fun PictureRow(card: C, index: Int, layer: L, picked: Boolean) {
+        val source = stack.sourceOf(layer)
+        val interaction = remember { MutableInteractionSource() }
+        val hovered by interaction.collectIsHoveredAsState()
+        var menuOpen by remember { mutableStateOf(false) }
+        val file = remember(source, store.version) { store.fileOf(source) }
+        val missing by produceState(false, source, store.version) { value = store.missing(listOf(source)).isNotEmpty() }
+        val hidden = stack.hiddenOf(layer)
+        val ink = if (picked) Ditto.colors.onPrimaryContainer else Ditto.colors.onSurface
+        val menu: () -> List<MenuEntry> = {
+            pictureFileMenu(
+                actions,
+                file,
+                store.canReload(source),
+                { actions.reloadPicture(source) },
+                { actions.replacePicture(index) },
+            )
+        }
+        ContextMenu(menu, Modifier.partArea("art:$index")) {
+            Row(
+                Modifier.fillMaxWidth().height(ROW).hoverable(interaction)
+                    .pressable(
+                        RoundedCornerShape(12.dp),
+                        ground = if (picked) Ditto.colors.primaryContainer else Ditto.colors.card,
+                    ) { document.picked = if (picked) null else "art:$index" }
+                    .padding(horizontal = 6.dp),
+                Arrangement.spacedBy(8.dp),
+                Alignment.CenterVertically,
+            ) {
+                val dim = Modifier.alpha(if (hidden) DIMMED else 1f)
+                Box(dim) { PictureThumbnail(store, source, THUMBNAIL, reading) }
+                Column(dim.weight(1f)) {
+                    Tooltip(file?.shown ?: name(source)) { Text(name(source), color = ink) }
+                    Text(
+                        if (missing) "File not found" else detail(card, index, layer),
+                        style = Ditto.type.caption,
+                        color = if (missing) Ditto.colors.error else Ditto.colors.onSurfaceVariant,
+                    )
+                }
+                val reached = hovered || picked || menuOpen
+                if (reached) {
+                    Box {
+                        FieldButton(DittoIcons.MoreHoriz, "More", size = ICON) { menuOpen = true }
+                        if (menuOpen) Menu({ menuOpen = false }, entries = menu)
                     }
                 }
+                if (stack.canHide) {
+                    FieldButton(
+                        if (hidden) DittoIcons.VisibilityOff else DittoIcons.Visibility,
+                        if (hidden) "Show picture" else "Hide picture",
+                        size = ICON,
+                    ) { set(index, "hidden") { stack.withHidden(it, !hidden) } }
+                }
+                if (reached) FieldButton(DittoIcons.Close, "Remove", size = ICON) { actions.removePicture(index) }
             }
         }
     }
-    AddButton("Add picture…", Icons.Outlined.AddPhotoAlternate) { actions.addPicture() }
-    addButtons()
-    if (picked != null) settings(picked, layers[picked])
+
+    private companion object {
+        val ROW = 44.dp
+        val THUMBNAIL = 32.dp
+        val ICON = 16.dp
+
+        // A hidden picture's thumbnail and name.
+        const val DIMMED = 0.4f
+    }
 }
 
 /** Changes picture [index] with [change] as one undo step per [property], so a slider drag is one step. */
 fun <C : Any, L> CardDocument<C>.setPicture(stack: PictureStack<C, L>, index: Int, property: String, change: (L) -> L) {
     edit(key = "art:$index:$property") { stack.updated(it, index, change) }
-}
-
-/**
- * The picked picture's settings: its title, the game's [layout] rows, its placement ([PicturePlaceSettings]), the
- * game's [printing] rows, a hint, then its colour ([PictureColourSettings]) with the game's [colourExtra] rows.
- * [colourExtraChanged] says whether those rows differ from their defaults, and Reset applies [resetColourExtra].
- */
-@Composable
-fun <C : Any, L> PictureSettings(
-    document: CardDocument<C>,
-    stack: PictureStack<C, L>,
-    index: Int,
-    layer: L,
-    layout: @Composable () -> Unit = {},
-    printing: @Composable () -> Unit = {},
-    colourExtraChanged: Boolean = false,
-    resetColourExtra: (L) -> L = { it },
-    colourExtra: @Composable () -> Unit = {},
-) {
-    fun set(property: String, change: (L) -> L) = document.setPicture(stack, index, property, change)
-    // Numbered as the Artwork list above shows the pictures, top first.
-    GroupTitle(pictureName(index, document.card?.let(stack::count) ?: (index + 1)))
-    layout()
-    PicturePlaceSettings(stack.placeOf(layer)) { property, change -> set(property) { stack.placed(it, change(stack.placeOf(it))) } }
-    printing()
-    Hint("Drag the picture on the card to move it; Alt+scroll over the card resizes it.")
-    PictureColourSettings(
-        stack.colourOf(layer),
-        change = { property, change -> set(property) { stack.coloured(it, change(stack.colourOf(it))) } },
-        onReset = { set("colour") { resetColourExtra(stack.coloured(it, PictureColour())) } },
-        extraChanged = colourExtraChanged,
-        extra = colourExtra,
-    )
 }

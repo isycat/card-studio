@@ -1,18 +1,16 @@
 package com.isycat.cardstudio.kit.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -23,10 +21,11 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.PopupProperties
+import com.isycat.compose.ditto.Ditto
+import com.isycat.compose.ditto.Text
+import com.isycat.compose.ditto.pressable
 
 /** A word a field offers in place of the one being typed: [text] replaces [replaces], and [detail] says what it is. */
 data class Suggestion(val text: String, val replaces: IntRange, val detail: String? = null) {
@@ -68,9 +67,8 @@ fun suggestionKey(event: KeyEvent, count: Int, highlighted: Int): SuggestionKey?
 }
 
 /**
- * The suggestions under a field, in the panels' dense menu rows, with what each is at the right and the [highlighted]
- * one lit. The menu doesn't take focus, so typing carries on in the field. It's at least [width] wide, lined up under
- * the field. [text] shows a suggestion (a field with icon markup draws its icons); a long one takes a second line.
+ * The suggestions under a field, with what each is at the right and the [highlighted] one lit. The list doesn't take focus,
+ * so typing carries on in the field. It's at least [width] wide. [text] shows a suggestion, its icons or picture drawn.
  */
 @Composable
 fun SuggestionMenu(
@@ -79,41 +77,33 @@ fun SuggestionMenu(
     width: Dp,
     onPick: (Suggestion) -> Unit,
     onDismiss: () -> Unit,
-    text: @Composable (String) -> Unit = {
-        Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    },
+    text: @Composable (Suggestion) -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
-    PopupMenu(
-        expanded = offered.isNotEmpty(),
-        onDismissRequest = onDismiss,
-        properties = PopupProperties(focusable = false),
-        // As wide as its suggestions, up to a picker's widest menu; a longer one ends with an ellipsis.
-        modifier = Modifier.widthIn(min = width, max = maxOf(width, MenuMaxWidth)),
-    ) {
+    if (offered.isEmpty()) return
+    PopupMenu(onDismiss, Modifier.width(maxOf(width, LEAST_WIDTH)), focusable = false) {
         offered.forEachIndexed { i, suggestion ->
-            // A row of its own rather than a menu item, whose least height is a touch screen's.
             Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = MenuEntryHeight)
-                    .background(if (i == highlighted) colors.secondaryContainer else Color.Transparent)
-                    .clickable { onPick(suggestion) }
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                Modifier.fillMaxWidth().heightIn(min = Ditto.sizes.menuRow)
+                    .focusProperties { canFocus = false }
+                    .pressable(
+                        ControlShape,
+                        ground = if (i ==
+                            highlighted
+                        ) {
+                            Ditto.colors.secondaryContainer
+                        } else {
+                            Color.Transparent
+                        },
+                    ) { onPick(suggestion) }
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                Arrangement.spacedBy(16.dp),
+                Alignment.CenterVertically,
             ) {
-                Box(Modifier.weight(1f)) { text(suggestion.text) }
-                suggestion.detail?.let { detail ->
-                    Text(
-                        detail,
-                        Modifier.padding(start = 24.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Box(Modifier.weight(1f)) { text(suggestion) }
+                suggestion.detail?.let { Text(it, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant) }
             }
         }
     }
 }
+
+private val LEAST_WIDTH = 280.dp

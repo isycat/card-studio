@@ -20,7 +20,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class LayeredFilesTest {
-    private val template = javaClass.getResourceAsStream("/com/isycat/cardstudio/layered/afphoto/template.afphoto")!!.readBytes()
+    private val template = javaClass.getResourceAsStream("/template-compressed.afphoto")!!.readBytes()
 
     /** A soft disc of [color] on transparency, partly transparent at its edge, the way card parts are. */
     private fun disc(name: String, w: Int, h: Int, color: Int, x: Int = 0, y: Int = 0): PixelLayer {
@@ -183,7 +183,7 @@ class LayeredFilesTest {
         val dir = System.getProperty("layered.out")?.let(::File) ?: return
         dir.mkdirs()
         File(dir, "sample.afphoto").writeBytes(afphoto())
-        LayeredFiles.writePsd(File(dir, "sample.psd"), 600, 840, layers)
+        File(dir, "sample.psd").writeBytes(LayeredDocuments.psd(600, 840, layers))
         layers.forEach { File(dir, "${it.name}.rgba").writeBytes(it.rgba) }
     }
 
