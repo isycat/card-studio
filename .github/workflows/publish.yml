@@ -1,7 +1,7 @@
 name: Publish
 
 # Publishes the modules the card plugins and the web app build with, and the shared Gradle setup,
-# to the private area of repo.isycat.com:
+# to repo.isycat.com, where anyone can download them:
 #   - push to main           -> publishes 2.0.0-SNAPSHOT
 #   - push tag release-<ver> -> publishes <ver>
 # It runs for no other branch and for no pull request, so the token is never given to code from outside. It runs no tests.
@@ -36,7 +36,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Publish to repo.isycat.com/private
+      - name: Publish to repo.isycat.com
         env:
           ISYCAT_REPO_MASTER_TOKEN: ${{ secrets.ISYCAT_REPO_MASTER_TOKEN }}
           REF_TYPE: ${{ github.ref_type }}
@@ -49,5 +49,5 @@ jobs:
           fi
           if [ "$REF_TYPE" = "tag" ]; then VERSION="${REF_NAME#release-}"; else VERSION="2.0.0-SNAPSHOT"; fi
           echo "Publishing $VERSION"
-          ./gradlew -p build-logic publishAllPublicationsToIsycatPrivateRepository "-Pversion=$VERSION" -Pbrowser --no-configuration-cache
-          ./gradlew publishAllPublicationsToIsycatPrivateRepository "-Pversion=$VERSION" -Pbrowser --no-configuration-cache
+          ./gradlew -p build-logic publishAllPublicationsToIsycatRepository "-Pversion=$VERSION" -Pbrowser --no-configuration-cache
+          ./gradlew publishAllPublicationsToIsycatRepository "-Pversion=$VERSION" -Pbrowser --no-configuration-cache
