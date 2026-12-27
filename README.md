@@ -226,9 +226,9 @@ Settings (page, spacing, last folders, recent projects, plugin switches, changed
 ## Publishing
 
 The modules the card plugins and the programs build with (`kit-model`, `kit-editor`, `card-files`, `layered-export`,
-`kit-testing`, `plugin-api`, `studio-shell`) and each plugin's `model`, `render` and `plugin` are published to the
-private area of repo.isycat.com. No package has a plugin's
-fonts, symbols or card designs: those are in its bundle (`BasicsStore`).
+`kit-testing`, `plugin-api`, `studio-shell`) and each plugin's `model`, `render` and `plugin` are published to
+repo.isycat.com, where anyone can download them. No package has a plugin's fonts, symbols or card designs: those are in
+its bundle (`BasicsStore`).
 
 GitHub Actions publishes them (`.github/workflows/publish.yml` in each repository), with the token in the
 `ISYCAT_REPO_MASTER_TOKEN` secret:

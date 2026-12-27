@@ -1,5 +1,5 @@
-// Publishes a module to repo.isycat.com: `gradlew publishAllPublicationsToIsycatPrivateRepository -Pbrowser` to the
-// private area, `...ToIsycatRepository` to the public one, with the token in ISYCAT_REPO_MASTER_TOKEN. -Pbrowser adds the
+// Publishes a module to repo.isycat.com: `gradlew publishAllPublicationsToIsycatRepository -Pbrowser` to the public area,
+// `...ToIsycatPrivateRepository` to the private one, with the token in ISYCAT_REPO_MASTER_TOKEN. -Pbrowser adds the
 // browser targets. The version is -Pversion=, or the snapshot below. cardSTUDIO's own build applies this file as a script
 // (its root build.gradle.kts), as build-logic's own does, so it uses only what Gradle itself has.
 apply(plugin = "maven-publish")
