@@ -181,6 +181,14 @@ built as `example.csplugin` and shipped in `app/build/launch4j/plugins` beside t
   `CardFileType` opens a game's files in the editor and gives their cards' printed layers as pixels, and the services an
   editor asks the program for (`FileQuestions`, `DocumentCommands`, `CardSheet`). An editor leaves out what needs a service
   the program doesn't have.
+- `module-link`, `module-loader`, `module-entry`: an editor module as a file of its own, which a program loads as it
+  runs. The module has its own Kotlin, Compose and Skia, so the two share no objects and only send messages
+  (`module-link`). The program's main calls `loadModules(directory)` of `module-loader` before it opens its window and
+  installs what it gives as any other module. Each module is a directory that holds `module.dll` or `libmodule.so`. The
+  library exports one function, which calls `openModule` of `module-entry` with the module; everything else in it is
+  `internal`, or the release link fails. Its documents show in a child window of the program's on Linux and Windows. Not
+  yet: showing them on macOS, and the browser. A program and a module can offer each other further services, each a
+  `ServiceCodec` (`LoadedModule.service`, `LoadedModule.provide`, `openModule`'s `extra`).
 - `kit-editor`: what the card editor plugins share (`com.isycat.cardstudio.kit`), on the ditto parts and the editor module
   host. A game's `CardEditorType` is its file type; each open file is a document in a tab of the program's, which saves and
   undoes it. A game's `CardSession` holds what one open card's editor keeps, and `CardEditorScreen` lays it out: the panels,

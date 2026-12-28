@@ -65,14 +65,14 @@ tasks.matching { it.name == "kotlinWasmNpmInstall" }.configureEach {
 }
 
 // What the card plugins and the web app build with is published as well (build-logic's publish plugin, which says how).
-listOf("card-files", "kit-model", "kit-editor", "kit-testing", "plugin-api", "layered-export", "studio-shell").forEach {
+listOf("card-files", "module-link", "module-loader", "module-entry", "kit-model", "kit-editor", "kit-testing", "plugin-api", "layered-export", "studio-shell").forEach {
     project(":$it") { apply(from = rootProject.file("build-logic/src/main/kotlin/com.isycat.cardstudio.publish.gradle.kts")) }
 }
 
 /** Where a module keeps code beyond src/main and src/test, for detekt: a multiplatform module's source sets, the app's test suites. */
 val detektSources =
     listOf(
-        "commonMain", "diskMain", "jvmMain", "nativeMain", "linuxX64Main", "macosArm64Main", "mingwX64Main", "wasmJsMain", "commonTest", "jvmTest", "nativeTest",
+        "commonMain", "diskMain", "jvmMain", "nativeMain", "composeNativeMain", "linuxX64Main", "macosArm64Main", "mingwX64Main", "wasmJsMain", "commonTest", "jvmTest", "nativeTest",
         "testFixtures", "integrationTest", "screenshots", "zoomBenchmark",
     )
         .map { "src/$it/kotlin" }
