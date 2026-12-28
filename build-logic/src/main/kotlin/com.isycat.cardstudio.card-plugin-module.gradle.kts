@@ -97,5 +97,5 @@ abstract class Archives @Inject constructor(val operations: ArchiveOperations)
 
 // A link takes minutes and most of a computer's memory, so `build` only compiles this; the pack tasks link.
 afterEvaluate {
-    tasks.named("assemble") { setDependsOn(tasks.withType<KotlinCompilationTask<*>>().matching { "Link" !in it.name }) }
+    tasks.named("assemble") { setDependsOn(tasks.withType<KotlinCompilationTask<*>>().matching { "Executable" !in it.name }) }
 }
