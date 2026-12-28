@@ -91,10 +91,10 @@ class LoadedModule private constructor(internal val link: Link, private val modu
     }
 
     internal companion object {
-        /** The module at the other end of [link], once it has told what it brings. */
-        suspend fun of(link: Link): LoadedModule {
+        /** The module at the other end of [link], once it has told what it brings. It reads the interface's fonts from [fonts]. */
+        suspend fun of(link: Link, fonts: FilePath? = programDirectory()): LoadedModule {
             val service = link.service(ModuleServiceCodec)
-            val program = ProgramFacts(Product.id, Product.company, programDirectory()?.text)
+            val program = ProgramFacts(Product.id, Product.company, fonts?.text)
             return LoadedModule(link, service, service.start(program))
         }
     }

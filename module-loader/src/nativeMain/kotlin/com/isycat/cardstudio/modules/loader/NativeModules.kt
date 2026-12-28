@@ -26,6 +26,7 @@ import kotlinx.coroutines.withTimeout
 import toolkit.files.FileKind
 import toolkit.files.FilePath
 import toolkit.files.NativeFileStore
+import toolkit.files.programDirectory
 import toolkit.libraries.NativeLibraries
 import toolkit.libraries.NativeLibrary
 import kotlin.coroutines.EmptyCoroutineContext
@@ -35,15 +36,18 @@ import kotlin.time.Duration.Companion.seconds
  * The modules in [directory], each a directory of its own that holds the module's library, `module`, as the system names
  * libraries (`module.dll`, `libmodule.so`), and what goes with it. The program's main asks for them, before it opens its
  * window. One that does not load is left out, and [failed] hears which and why.
+ *
+ * [fonts] is the directory that holds the interface's fonts, `fonts` and `ditto-fonts`: the program's own, or another
+ * where the program carries them inside its file.
  */
-fun loadModules(directory: FilePath, failed: (FilePath, Exception) -> Unit): List<LoadedModule> = runBlocking {
+fun loadModules(directory: FilePath, fonts: FilePath? = programDirectory(), failed: (FilePath, Exception) -> Unit): List<LoadedModule> = runBlocking {
     val files = NativeFileStore(EmptyCoroutineContext)
     if (files.kind(directory) != FileKind.DIRECTORY) return@runBlocking emptyList()
     files.entries(directory).filter { it.kind == FileKind.DIRECTORY }.sortedBy { it.path.name }.mapNotNull { entry ->
         val library = entry.path.resolve(NativeLibraries.fileName("module"))
         if (files.kind(library) != FileKind.FILE) return@mapNotNull null
         try {
-            withTimeout(ANSWERS_WITHIN) { loadModule(library) }
+            withTimeout(ANSWERS_WITHIN) { loadModule(library, fonts) }
         } catch (slow: TimeoutCancellationException) {
             failed(library, IllegalStateException("it did not answer", slow))
             null
@@ -54,8 +58,8 @@ fun loadModules(directory: FilePath, failed: (FilePath, Exception) -> Unit): Lis
     }
 }
 
-/** The module whose library is [library]. It stays loaded until the program ends. */
-suspend fun loadModule(library: FilePath): LoadedModule {
+/** The module whose library is [library]. It stays loaded until the program ends. [fonts] as in [loadModules]. */
+suspend fun loadModule(library: FilePath, fonts: FilePath? = programDirectory()): LoadedModule {
     val entry =
         NativeLibrary.load(library).function(MODULE_ENTRY)
             ?: throw IllegalArgumentException("${library.name} is no module: it has no $MODULE_ENTRY")
@@ -67,7 +71,7 @@ suspend fun loadModule(library: FilePath): LoadedModule {
     val answers = entry.reinterpret<ModuleEntry>().invoke(StableRef.create(link).asCPointer(), receive.reinterpret())
         ?: throw IllegalArgumentException("${library.name} did not start")
     send = sendTo(answers.reinterpret(), null)
-    return LoadedModule.of(link)
+    return LoadedModule.of(link, fonts)
 }
 
 private val ANSWERS_WITHIN = 20.seconds
