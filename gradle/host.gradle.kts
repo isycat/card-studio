@@ -3,7 +3,7 @@
 val editorHost = "0.46.0"
 
 // Compose as Linux, Windows and macOS programs use it: isycat's build of the same Compose the host is built with.
-val compose = "1.13.0-20"
+val compose = "1.13.0-22"
 
 // The host depends on compose-lib-ditto, which is released together with compose-lib under the same version. Only the
 // packages' metadata is read here, no jars.

@@ -33,7 +33,7 @@ internal actual fun LoadedView(document: LoadedDocument, modifier: Modifier) {
     val place by remember(document, popups) {
         derivedStateOf {
             val left = popups?.underNotices(area) ?: area
-            left.takeUnless { it.isEmpty || popups?.over(area) == true }
+            left.takeUnless { it.isEmpty || popups?.over(left) == true }
         }
     }
     LaunchedEffect(document, popups) {
