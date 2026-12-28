@@ -45,6 +45,11 @@ include(":kit-editor")
 include(":kit-testing")
 // A card file as the pictures it's printed from, for the programs that print cards.
 include(":card-files")
+// Editor modules that a program loads as it runs, each a file of its own: what the two say to each other, the program's
+// side and the module's.
+include(":module-link")
+include(":module-loader")
+include(":module-entry")
 // The shell the desktop app and the web app share: the theme, the new tab and the title bar tabs' order.
 include(":studio-shell")
 include(":app")

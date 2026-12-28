@@ -27,10 +27,13 @@ fun Project.cardTargets() = configure<KotlinMultiplatformExtension> {
 
 private const val JAVA = 21
 
-/** Skia's own library for this computer, which tests on the JVM draw with; the version Compose brings. */
+/** The version of Skia's Kotlin library that Compose brings. */
+const val SKIKO = "0.156.1"
+
+/** Skia's own library for this computer, which tests on the JVM draw with. */
 val SKIKO_RUNTIME: String = run {
     val system = System.getProperty("os.name").lowercase()
     val os = if (system.startsWith("windows")) "windows" else if ("mac" in system) "macos" else "linux"
     val processor = if (System.getProperty("os.arch") in setOf("aarch64", "arm64")) "arm64" else "x64"
-    "org.jetbrains.skiko:skiko-awt-runtime-$os-$processor:0.156.1"
+    "org.jetbrains.skiko:skiko-awt-runtime-$os-$processor:$SKIKO"
 }
