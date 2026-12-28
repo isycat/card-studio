@@ -41,6 +41,8 @@ if (!providers.fromPackages()) {
         name = "card-studio"
         dependencySubstitution {
             substitute(module("com.isycat.cardstudio:card-files")).using(project(":card-files"))
+            substitute(module("com.isycat.cardstudio:module-link")).using(project(":module-link"))
+            substitute(module("com.isycat.cardstudio:module-entry")).using(project(":module-entry"))
             substitute(module("com.isycat.cardstudio:layered-export")).using(project(":layered-export"))
             substitute(module("com.isycat.cardstudio:kit-model")).using(project(":kit-model"))
             substitute(module("com.isycat.cardstudio:kit-editor")).using(project(":kit-editor"))
