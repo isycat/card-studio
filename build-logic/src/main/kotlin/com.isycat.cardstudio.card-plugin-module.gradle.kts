@@ -13,7 +13,8 @@ import org.jetbrains.kotlin.konan.target.KonanTarget
 
 // A card plugin's :module module: the plugin as a file of its own, which a program loads as it runs (cardSTUDIO's
 // module-loader). `gradlew :module:packLinuxX64` makes build/packed/<plugin>-linux-x64.zip: a directory to put among the
-// program's modules. `packBrowser -Pbrowser` makes the one for a page: a wasm program, module.js and what it reads. The code here is one function, the module's entry; anything else in it is `internal`.
+// program's modules. `packBrowser -Pbrowser` makes the one for a page: a wasm program, module.js and what it reads.
+// The code here is one function, the module's entry; anything else in it is `internal`.
 plugins {
     kotlin("multiplatform")
     kotlin("plugin.compose")
@@ -39,6 +40,8 @@ kotlin {
                 )
             }
         }
+        // The program exports Skia's functions too, and the system would give the module those instead of its own.
+        if (konanTarget == KonanTarget.LINUX_X64) binaries.withType<SharedLibrary>().configureEach { linkerOpts("-Bsymbolic") }
         val library = binaries.withType<SharedLibrary>().matching { it.buildType == NativeBuildType.RELEASE }
         val system = if (konanTarget.family == Family.MINGW) "windows-x64" else "linux-x64"
         tasks.register<Zip>("pack${name.replaceFirstChar(Char::uppercase)}") {
