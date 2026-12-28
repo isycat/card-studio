@@ -24,6 +24,7 @@ import com.isycat.editormodule.extension.DocumentContext
 import com.isycat.editormodule.extension.DocumentSnapshot
 import com.isycat.editormodule.extension.EditorDocument
 import com.isycat.editormodule.extension.SaveOutcome
+import com.isycat.editormodule.services.ServiceFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -129,7 +130,11 @@ internal class LoadedDocument private constructor(
     /** The answer to [call] with the document's id. */
     suspend fun <T> answer(call: suspend ModuleService.(Long) -> T): T = module.call(opened.await().id)
 
-    fun failed(problem: Throwable) = context.log.error("$title: ${problem.message}", problem)
+    /** Logs [problem], with the stack trace the module sent for a failure of its own. */
+    fun failed(problem: Throwable) {
+        val line = "$title: ${problem.message}"
+        if (problem is ServiceFailure) context.log.error("$line\n${problem.detail}") else context.log.error(line, problem)
+    }
 
     override val file: FilePath? get() = state.file?.let(FilePath::of)
     override val untitled: Boolean get() = state.untitled

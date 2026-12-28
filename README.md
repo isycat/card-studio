@@ -190,7 +190,7 @@ built as `example.csplugin` and shipped in `app/build/launch4j/plugins` beside t
   built with the same Skia version; no code in either may use Skia's callbacks (`Drawable`, `RunHandler`), which that DLL
   keeps once for the whole process. Its documents show in a child window of the program's on Linux and Windows. Not
   yet: showing them on macOS. In a page a module is a wasm program of its own, `module.js` with its files beside it, whose
-  main calls `openModule`; the program loads it with `loadModules(addresses)` before it shows, and provides
+  main calls `openModule`; the program loads it with `loadModules(addresses)` after `Product.start` and before it shows, and provides
   `LocalPopupPlaces` round its `BrowserEditor`, so that its menus and dialogs show over the module's documents. While they
   do, a picture of the document stands in for its view. A program and a module can offer each other further services, each a
   `ServiceCodec` (`LoadedModule.service`, `LoadedModule.provide`, `openModule`'s `extra`).
