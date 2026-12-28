@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import org.khronos.webgl.Int8Array
+import toolkit.files.FilePath
 import toolkit.files.Preferences
 import toolkit.ui.WebBytes
 
@@ -34,3 +35,6 @@ private fun connect(take: (Int8Array) -> Unit): JsAny = js("globalThis.dittoModu
 private fun say(program: JsAny, message: Int8Array): Unit = js("program(message)")
 
 internal actual fun preferencesAt(place: String): Preferences = Preferences(place)
+
+/** A page's program has no directory. */
+internal actual fun readFonts(directory: FilePath, failed: (String, Exception) -> Unit) = Unit

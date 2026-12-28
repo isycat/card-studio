@@ -36,7 +36,6 @@ fun openModule(
     val scope = CoroutineScope(interfaceThread() + SupervisorJob())
     val link = Link(scope, sendTo(receive.reinterpret(), target))
     program = link
-    readFonts()
     serve(link, scope, extension(), extra)
     val take: Receive =
         staticCFunction { _: COpaquePointer?, data: CPointer<ByteVar>?, size: Int -> program!!.received(data!!.readBytes(size)) }

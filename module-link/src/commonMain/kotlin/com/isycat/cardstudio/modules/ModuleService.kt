@@ -89,7 +89,12 @@ data class ViewPlace(val x: Int, val y: Int, val width: Int, val height: Int)
 class Still(val width: Int, val height: Int, val pixels: ByteArray)
 
 /** The program, as a module starts with it. */
-class ProgramFacts(val product: String, val company: String)
+class ProgramFacts(
+    val product: String,
+    val company: String,
+    /** The program's own directory, which holds the fonts it ships; null in a page. */
+    val directory: String?,
+)
 
 class ContextFacts(
     /** Where the program keeps the person's choices: a directory, or a prefix in a page; null for nowhere. */
@@ -168,13 +173,14 @@ class MenuFacts(
 
 object ModuleServiceCodec : ServiceCodec<ModuleService> {
     override val id = "com.isycat.cardstudio.modules.ModuleService"
-    override val version = 1
+    override val version = 2
 
     @Suppress("TooManyFunctions") // One for each call.
     override fun client(calls: ServiceCalls): ModuleService = object : ModuleService {
         override suspend fun start(program: ProgramFacts) = calls.call(0, {
             string(program.product)
             string(program.company)
+            text(program.directory)
         }) { module() }
         override suspend fun meet(context: ContextFacts) = calls.call(22, {
             text(context.preferences)
@@ -253,7 +259,7 @@ object ModuleServiceCodec : ServiceCodec<ModuleService> {
     @Suppress("CyclomaticComplexMethod") // One branch for each call.
     override suspend fun dispatch(service: ModuleService, method: Int, request: MessageReader, reply: MessageWriter) = with(request) {
         when (method) {
-            0 -> reply.module(service.start(ProgramFacts(string(), string())))
+            0 -> reply.module(service.start(ProgramFacts(string(), string(), text())))
             1 -> service.new(string()).let { reply.maybe(it) { opened(it) } }
             2 -> service.open(string(), string()).let { reply.maybe(it) { opened(it) } }
             3 -> service.recover(string(), string(), text()).let { reply.maybe(it) { opened(it) } }
