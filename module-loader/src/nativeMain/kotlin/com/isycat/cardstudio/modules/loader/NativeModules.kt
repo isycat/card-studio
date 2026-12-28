@@ -40,23 +40,24 @@ import kotlin.time.Duration.Companion.seconds
  * [fonts] is the directory that holds the interface's fonts, `fonts` and `ditto-fonts`: the program's own, or another
  * where the program carries them inside its file.
  */
-fun loadModules(directory: FilePath, fonts: FilePath? = programDirectory(), failed: (FilePath, Exception) -> Unit): List<LoadedModule> = runBlocking {
-    val files = NativeFileStore(EmptyCoroutineContext)
-    if (files.kind(directory) != FileKind.DIRECTORY) return@runBlocking emptyList()
-    files.entries(directory).filter { it.kind == FileKind.DIRECTORY }.sortedBy { it.path.name }.mapNotNull { entry ->
-        val library = entry.path.resolve(NativeLibraries.fileName("module"))
-        if (files.kind(library) != FileKind.FILE) return@mapNotNull null
-        try {
-            withTimeout(ANSWERS_WITHIN) { loadModule(library, fonts) }
-        } catch (slow: TimeoutCancellationException) {
-            failed(library, IllegalStateException("it did not answer", slow))
-            null
-        } catch (@Suppress("TooGenericExceptionCaught") problem: Exception) {
-            failed(library, problem)
-            null
+fun loadModules(directory: FilePath, fonts: FilePath? = programDirectory(), failed: (FilePath, Exception) -> Unit): List<LoadedModule> =
+    runBlocking {
+        val files = NativeFileStore(EmptyCoroutineContext)
+        if (files.kind(directory) != FileKind.DIRECTORY) return@runBlocking emptyList()
+        files.entries(directory).filter { it.kind == FileKind.DIRECTORY }.sortedBy { it.path.name }.mapNotNull { entry ->
+            val library = entry.path.resolve(NativeLibraries.fileName("module"))
+            if (files.kind(library) != FileKind.FILE) return@mapNotNull null
+            try {
+                withTimeout(ANSWERS_WITHIN) { loadModule(library, fonts) }
+            } catch (slow: TimeoutCancellationException) {
+                failed(library, IllegalStateException("it did not answer", slow))
+                null
+            } catch (@Suppress("TooGenericExceptionCaught") problem: Exception) {
+                failed(library, problem)
+                null
+            }
         }
     }
-}
 
 /** The module whose library is [library]. It stays loaded until the program ends. [fonts] as in [loadModules]. */
 suspend fun loadModule(library: FilePath, fonts: FilePath? = programDirectory()): LoadedModule {
