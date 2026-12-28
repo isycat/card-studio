@@ -1,17 +1,24 @@
 package com.isycat.cardstudio.modules.loader
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.isycat.cardstudio.modules.DocumentFacts
 import com.isycat.cardstudio.modules.HistoryFacts
 import com.isycat.cardstudio.modules.MenuFacts
 import com.isycat.cardstudio.modules.ModuleService
 import com.isycat.cardstudio.modules.OpenedDocument
+import com.isycat.cardstudio.modules.Still
 import com.isycat.editormodule.Command
 import com.isycat.editormodule.extension.DocumentContext
 import com.isycat.editormodule.extension.DocumentSnapshot
@@ -22,9 +29,15 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import org.jetbrains.skia.ColorAlphaType
+import org.jetbrains.skia.ColorType
+import org.jetbrains.skia.Image
+import org.jetbrains.skia.ImageInfo
 import toolkit.appshell.keys.KeyChord
 import toolkit.files.FilePath
 import toolkit.files.FileStore
@@ -32,6 +45,7 @@ import toolkit.ui.LocalInterfaceSize
 import toolkit.ui.MenuItem
 import toolkit.ui.model.DocumentHistory
 import toolkit.ui.model.HistoryStep
+import kotlin.time.Duration.Companion.milliseconds
 
 /** A document of a loaded module, as the program shows it: the module holds it, and tells of each change of its [state]. */
 @Suppress("TooManyFunctions") // The members of EditorDocument.
@@ -58,6 +72,35 @@ internal class LoadedDocument private constructor(
     /** Its view in the program, once it was shown: the platform's own ([LoadedView]). */
     var view: Any? = null
 
+    /** Whether its tab is in front, read as the view is hidden. */
+    var inFront = false
+
+    /** A picture of the view, shown while the view itself is hidden under something of the program's. */
+    var still by mutableStateOf<ImageBitmap?>(null)
+
+    private var hidden = false
+
+    /** Asks for [still], for the view to be hidden after. It is waited for only shortly: a module that is busy sends it later. */
+    suspend fun holdStill() {
+        hidden = true
+        val asked = ask { id ->
+            val picture = still(id)
+            if (picture != null && hidden) still = picture.image()
+        }
+        withTimeoutOrNull(STILL_WITHIN) { asked.join() }
+    }
+
+    /** The view shows again. */
+    fun dropStill() {
+        hidden = false
+        still = null
+    }
+
+    private fun Still.image(): ImageBitmap {
+        val info = ImageInfo(width, height, ColorType.BGRA_8888, ColorAlphaType.PREMUL)
+        return Image.makeRaster(info, pixels, info.minRowBytes).toComposeImageBitmap()
+    }
+
     private val ends = ArrayList<() -> Unit>()
 
     /** Runs [end] as the document closes. */
@@ -73,15 +116,13 @@ internal class LoadedDocument private constructor(
     }
 
     /** Asks the module for [call] with the document's id. What is asked first is done first. */
-    fun ask(call: suspend ModuleService.(Long) -> Unit) {
-        context.scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            try {
-                module.call(opened.await().id)
-            } catch (stopped: CancellationException) {
-                throw stopped
-            } catch (@Suppress("TooGenericExceptionCaught") problem: Exception) {
-                failed(problem)
-            }
+    fun ask(call: suspend ModuleService.(Long) -> Unit): Job = context.scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        try {
+            module.call(opened.await().id)
+        } catch (stopped: CancellationException) {
+            throw stopped
+        } catch (@Suppress("TooGenericExceptionCaught") problem: Exception) {
+            failed(problem)
         }
     }
 
@@ -131,7 +172,9 @@ internal class LoadedDocument private constructor(
         override val redoLabel get() = now?.redoLabel.orEmpty()
         override fun undo() = nextUndo.also { ask { undo(it) } }
         override fun redo() = nextRedo.also { ask { redo(it) } }
-        override fun jumpTo(depth: Int) = ask { jump(it, depth) }
+        override fun jumpTo(depth: Int) {
+            ask { jump(it, depth) }
+        }
     }
 
     override val undo: DocumentHistory? get() = steps.takeIf { state.history != null }
@@ -172,7 +215,9 @@ internal class LoadedDocument private constructor(
     private suspend fun saved(file: FilePath?): SaveOutcome =
         answer { save(it, file?.text) }?.let(SaveOutcome::NotSaved) ?: SaveOutcome.Saved
 
-    override fun discard() = ask { discard(it) }
+    override fun discard() {
+        ask { discard(it) }
+    }
 
     override fun close() {
         for (end in ends) end()
@@ -180,16 +225,23 @@ internal class LoadedDocument private constructor(
         ask { close(it) }
     }
 
-    override fun takeKeyboard() = ask { focus(it) }
+    override fun takeKeyboard() {
+        ask { focus(it) }
+    }
 
     @Composable
     override fun Content(modifier: Modifier) {
-        val size = LocalInterfaceSize.current
-        LaunchedEffect(size) { answer { interfaceSize(size) } }
-        LoadedView(this, modifier)
+        val chosen = LocalInterfaceSize.current
+        LaunchedEffect(chosen) { answer { interfaceSize(chosen) } }
+        // The view gives up the top of its place to a notice: its foot is always where the place's is.
+        Box(modifier.drawBehind { still?.let { drawImage(it, Offset(0f, size.height - it.height)) } }) {
+            LoadedView(this@LoadedDocument, Modifier.fillMaxSize())
+        }
     }
 
     companion object {
+        private val STILL_WITHIN = 200.milliseconds
+
         fun opened(opened: OpenedDocument, module: ModuleService, context: DocumentContext) =
             LoadedDocument(opened.state, opened.icon, CompletableDeferred(opened), module, context)
 

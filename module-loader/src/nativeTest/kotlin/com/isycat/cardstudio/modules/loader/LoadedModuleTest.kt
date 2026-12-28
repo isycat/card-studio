@@ -1,6 +1,8 @@
 package com.isycat.cardstudio.modules.loader
 
 import com.isycat.cardstudio.cards.FileQuestions
+import com.isycat.cardstudio.modules.CardPicturesCodec
+import com.isycat.cardstudio.modules.CardProgramCodec
 import com.isycat.cardstudio.modules.Link
 import com.isycat.cardstudio.modules.entry.serve
 import com.isycat.editormodule.Log
@@ -119,6 +121,12 @@ class LoadedModuleTest {
         assertEquals(listOf("note"), type.extensions)
         // The same picture: the vector's own equality compares its paths.
         assertEquals(NoteType.icon, type.icon)
+    }
+
+    @Test
+    fun saysWhatItOffers() = loaded {
+        assertTrue(module.offers(CardPicturesCodec))
+        assertFalse(module.offers(CardProgramCodec))
     }
 
     @Test

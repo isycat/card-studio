@@ -36,7 +36,7 @@ import kotlin.time.TimeSource
  * ([EditorDocument.keyLeft]), then to the program ([left]), in the order the editor host has them. A key a field takes
  * while it is typed in goes nowhere else.
  */
-internal fun Modifier.leavesKeys(document: EditorDocument, left: (KeyChord) -> Unit, pressed: () -> Unit): Modifier = composed {
+internal fun Modifier.leavesKeys(document: EditorDocument, left: (KeyChord) -> Boolean, pressed: () -> Unit): Modifier = composed {
     val text = LocalTextFocus.current
     val keyboard = remember { FocusRequester() }
     val taps = remember { DoubleTaps() }
@@ -62,11 +62,9 @@ internal fun Modifier.leavesKeys(document: EditorDocument, left: (KeyChord) -> U
         .focusTarget()
 }
 
-private fun goesOn(event: KeyEvent, document: EditorDocument, text: TextFocus?, left: (KeyChord) -> Unit): Boolean {
+private fun goesOn(event: KeyEvent, document: EditorDocument, text: TextFocus?, left: (KeyChord) -> Boolean): Boolean {
     val typing = text?.typing == true
     if (!typing && document.keyLeft(event)) return true
     val chord = chordOf(event)?.takeIf { event.type == KeyEventType.KeyDown }
-    val goes = chord != null && !(typing && (chord in TEXT_EDITING_CHORDS || chord.typesText))
-    if (goes) left(chord)
-    return goes
+    return chord != null && !(typing && (chord in TEXT_EDITING_CHORDS || chord.typesText)) && left(chord)
 }

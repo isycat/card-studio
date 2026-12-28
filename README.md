@@ -187,7 +187,10 @@ built as `example.csplugin` and shipped in `app/build/launch4j/plugins` beside t
   installs what it gives as any other module. Each module is a directory that holds `module.dll` or `libmodule.so`. The
   library exports one function, which calls `openModule` of `module-entry` with the module; everything else in it is
   `internal`, or the release link fails. Its documents show in a child window of the program's on Linux and Windows. Not
-  yet: showing them on macOS, and the browser. A program and a module can offer each other further services, each a
+  yet: showing them on macOS. In a page a module is a wasm program of its own, `module.js` with its files beside it, whose
+  main calls `openModule`; the program loads it with `loadModules(addresses)` before it shows, and provides
+  `LocalPopupPlaces` round its `BrowserEditor`, so that its menus and dialogs show over the module's documents. While they
+  do, a picture of the document stands in for its view. A program and a module can offer each other further services, each a
   `ServiceCodec` (`LoadedModule.service`, `LoadedModule.provide`, `openModule`'s `extra`).
 - `kit-editor`: what the card editor plugins share (`com.isycat.cardstudio.kit`), on the ditto parts and the editor module
   host. A game's `CardEditorType` is its file type; each open file is a document in a tab of the program's, which saves and

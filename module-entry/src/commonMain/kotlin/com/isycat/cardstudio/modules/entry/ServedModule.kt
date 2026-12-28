@@ -20,6 +20,7 @@ import com.isycat.cardstudio.modules.OpenedDocument
 import com.isycat.cardstudio.modules.ProgramFacts
 import com.isycat.cardstudio.modules.ProgramServiceCodec
 import com.isycat.cardstudio.modules.SavedFilesCodec
+import com.isycat.cardstudio.modules.Still
 import com.isycat.cardstudio.modules.TypeFacts
 import com.isycat.cardstudio.modules.ViewPlace
 import com.isycat.editormodule.Command
@@ -74,6 +75,7 @@ private class ServedModule(private val link: Link, private val scope: CoroutineS
             extension.name,
             extension.apiVersion,
             types.values.map { TypeFacts(it.id, it.name, it.extensions, it.imports, it.icon, it is CardFileType) },
+            link.services,
         )
     }
 
@@ -98,6 +100,8 @@ private class ServedModule(private val link: Link, private val scope: CoroutineS
     override suspend fun shown(document: Long, shown: Boolean) {
         document(document).shown = shown
     }
+
+    override suspend fun still(document: Long): Still? = document(document).still()
 
     override suspend fun focus(document: Long) = document(document).focus()
 

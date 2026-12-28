@@ -37,6 +37,9 @@ class Link(private val scope: CoroutineScope, private val send: (ByteArray) -> U
     /** Answers the other end's calls to [codec]'s service with [service]. */
     fun <S : Any> provide(codec: ServiceCodec<S>, service: S) = synchronized(lock) { provided[codec.id] = Provided(codec, service) }
 
+    /** The ids of the services this end provides. */
+    val services: List<String> get() = synchronized(lock) { provided.keys.toList() }
+
     /** The other end's service of [codec]: a call to it throws IllegalArgumentException where the service did, and [ServiceFailure] for any other failure. */
     fun <S : Any> service(codec: ServiceCodec<S>): S =
         codec.client(ServiceCalls { method, request -> call(codec.id, codec.version, method, request) })

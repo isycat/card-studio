@@ -40,7 +40,12 @@ class LoadedModule private constructor(internal val link: Link, private val modu
     /** The module's card files, for the program to print. */
     val cards: List<CardFileType> get() = types.filterIsInstance<CardFileType>()
 
-    /** The module's service of [codec], where it offers one. */
+    private val services = facts.services.toSet()
+
+    /** Whether the module provides [codec]'s service. A call to one it does not provide fails. */
+    fun offers(codec: ServiceCodec<*>): Boolean = codec.id in services
+
+    /** The module's service of [codec], which it [offers]. */
     fun <S : Any> service(codec: ServiceCodec<S>): S = link.service(codec)
 
     /** Answers the module's calls to [codec]'s service with [service]. */

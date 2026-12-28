@@ -2,6 +2,7 @@ package com.isycat.cardstudio.modules.loader
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -11,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.util.DesktopNativeMainThread
 import com.isycat.cardstudio.modules.ChildWindow
 import com.isycat.cardstudio.modules.ViewPlace
+import com.isycat.editormodule.extension.LocalDocumentShown
 import com.isycat.editormodule.frame.DocumentAction
 import com.isycat.editormodule.frame.DocumentService
 import com.isycat.editormodule.frame.DocumentState
@@ -24,6 +26,11 @@ import toolkit.files.FilePath
 
 @Composable
 internal actual fun LoadedView(document: LoadedDocument, modifier: Modifier) {
+    val front = LocalDocumentShown.current
+    DisposableEffect(document, front) {
+        document.inFront = front
+        onDispose { document.inFront = false }
+    }
     var view by remember(document) { mutableStateOf(document.view as EmbeddedDocument?) }
     LaunchedEffect(document) {
         if (view == null) view = ViewWindow(document).open().also { document.view = it }
@@ -49,6 +56,8 @@ private class ViewWindow(private val document: LoadedDocument) : DocumentService
     override suspend fun place(handle: Long, bounds: EditorBounds?) {
         if (bounds == null) {
             if (window == 0uL) return
+            // Hidden under a menu or a dialog, and not behind another tab: a picture of it stays.
+            if (document.inFront) document.holdStill()
             ChildWindow.hide(window)
             document.ask { shown(it, false) }
             return
@@ -58,6 +67,7 @@ private class ViewWindow(private val document: LoadedDocument) : DocumentService
             window = document.answer { view(it, bounds.parent, place) }.toULong()
             ChildWindow.place(window, bounds.parent, place)
         }
+        document.dropStill()
         document.ask { shown(it, true) }
     }
 

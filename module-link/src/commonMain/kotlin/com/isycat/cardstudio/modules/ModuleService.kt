@@ -35,6 +35,9 @@ interface ModuleService {
     /** Whether the document's view is on the screen. */
     suspend fun shown(document: Long, shown: Boolean)
 
+    /** What the document's view shows now, for the program to draw where it shows something of its own over it; null before it is drawn. */
+    suspend fun still(document: Long): Still?
+
     /** Gives the keyboard to the document's view. */
     suspend fun focus(document: Long)
 
@@ -82,6 +85,9 @@ interface ModuleService {
 /** Where a view stands in its parent: device pixels in a window, CSS pixels in a page. */
 data class ViewPlace(val x: Int, val y: Int, val width: Int, val height: Int)
 
+/** A picture of a view: rows from the top, each pixel four bytes, blue, green, red and alpha, the colours multiplied by the alpha. */
+class Still(val width: Int, val height: Int, val pixels: ByteArray)
+
 /** The program, as a module starts with it. */
 class ProgramFacts(val product: String, val company: String)
 
@@ -92,7 +98,14 @@ class ContextFacts(
     val services: List<String>,
 )
 
-class ModuleFacts(val id: String, val name: String, val apiVersion: String, val types: List<TypeFacts>)
+class ModuleFacts(
+    val id: String,
+    val name: String,
+    val apiVersion: String,
+    val types: List<TypeFacts>,
+    /** The ids of the services the module provides. */
+    val services: List<String>,
+)
 
 class TypeFacts(
     val id: String,
@@ -191,6 +204,7 @@ object ModuleServiceCodec : ServiceCodec<ModuleService> {
             long(document)
             boolean(shown)
         }) {}
+        override suspend fun still(document: Long) = calls.call(23, { long(document) }) { maybe { Still(int(), int(), bytes()) } }
         override suspend fun focus(document: Long) = calls.call(6, { long(document) }) {}
         override suspend fun undo(document: Long) = calls.call(7, { long(document) }) {}
         override suspend fun redo(document: Long) = calls.call(8, { long(document) }) {}
@@ -262,6 +276,13 @@ object ModuleServiceCodec : ServiceCodec<ModuleService> {
             20 -> service.noticeAction(long(), int())
             21 -> service.interfaceSize(float())
             22 -> service.meet(ContextFacts(text(), texts()))
+            23 -> service.still(long()).let { still ->
+                reply.maybe(still) {
+                    int(it.width)
+                    int(it.height)
+                    bytes(it.pixels)
+                }
+            }
             else -> error("the call $method is not known")
         }
     }
@@ -278,10 +299,11 @@ object ModuleServiceCodec : ServiceCodec<ModuleService> {
             icon(it.icon)
             boolean(it.cards)
         }
+        texts(module.services)
     }
 
     private fun MessageReader.module() =
-        ModuleFacts(string(), string(), string(), list { TypeFacts(string(), string(), texts(), texts(), icon(), boolean()) })
+        ModuleFacts(string(), string(), string(), list { TypeFacts(string(), string(), texts(), texts(), icon(), boolean()) }, texts())
 }
 
 internal fun MessageWriter.opened(document: OpenedDocument) {

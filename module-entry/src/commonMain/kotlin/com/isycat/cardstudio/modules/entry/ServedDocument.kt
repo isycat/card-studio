@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -12,10 +13,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import com.isycat.cardstudio.modules.DocumentFacts
 import com.isycat.cardstudio.modules.HistoryFacts
 import com.isycat.cardstudio.modules.MenuFacts
 import com.isycat.cardstudio.modules.OpenedDocument
+import com.isycat.cardstudio.modules.Still
 import com.isycat.cardstudio.modules.ViewPlace
 import com.isycat.cardstudio.modules.sameAs
 import com.isycat.editormodule.extension.EditorDocument
@@ -26,6 +33,9 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.consumeEach
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import org.jetbrains.skia.ColorAlphaType
+import org.jetbrains.skia.ColorType
+import org.jetbrains.skia.ImageInfo
 import toolkit.appshell.keys.KeyChord
 import toolkit.ui.CommandFailures
 import toolkit.ui.EditorTheme
@@ -122,7 +132,30 @@ internal class ServedDocument(val id: Long, val document: EditorDocument, privat
         document.close()
     }
 
-    private fun press(key: KeyChord) = context.post { key(id, key) }
+    /** What the view shows, drawn again as it was last. */
+    private var picture: GraphicsLayer? = null
+
+    suspend fun still(): Still? {
+        val drawn = picture?.takeIf { it.size.width > 0 && it.size.height > 0 }?.toImageBitmap()?.asSkiaBitmap() ?: return null
+        val pixels = drawn.readPixels(ImageInfo(drawn.width, drawn.height, ColorType.BGRA_8888, ColorAlphaType.PREMUL)) ?: return null
+        return Still(drawn.width, drawn.height, pixels)
+    }
+
+    private fun press(key: KeyChord): Boolean = view?.leaves(key) { context.post { key(id, it) } } == true
+
+    /** Keeps what is drawn in [picture]. */
+    @Composable
+    private fun Modifier.kept(): Modifier {
+        val layer = rememberGraphicsLayer()
+        DisposableEffect(layer) {
+            picture = layer
+            onDispose { if (picture === layer) picture = null }
+        }
+        return drawWithContent {
+            layer.record { this@drawWithContent.drawContent() }
+            drawLayer(layer)
+        }
+    }
 
     @Composable
     private fun Content() {
@@ -134,7 +167,7 @@ internal class ServedDocument(val id: Long, val document: EditorDocument, privat
             LocalDocumentShown provides shown,
         ) {
             EditorTheme {
-                Box(Modifier.fillMaxSize().background(Theme.colors.window).leavesKeys(document, ::press) { view?.focus() }) {
+                Box(Modifier.fillMaxSize().kept().background(Theme.colors.window).leavesKeys(document, ::press) { view?.focus() }) {
                     document.Content(Modifier.fillMaxSize())
                 }
             }
@@ -149,6 +182,12 @@ internal interface ModuleView {
 
     /** Gives it the keyboard. */
     fun focus()
+
+    /** Leaves [key] to the program, which hears it by [tell], where the view has no way of its own; whether the view is done with it. */
+    fun leaves(key: KeyChord, tell: (KeyChord) -> Unit): Boolean {
+        tell(key)
+        return true
+    }
 
     /** The document closed. */
     fun close()
