@@ -127,3 +127,6 @@ internal class ProgramContext(
 
 /** The preferences the program keeps at [place]. */
 internal expect fun preferencesAt(place: String): Preferences
+
+/** Has the module draw in the fonts the program ships in its [directory], or the system's for those [failed] hears of. */
+internal expect fun readFonts(directory: FilePath, failed: (String, Exception) -> Unit)

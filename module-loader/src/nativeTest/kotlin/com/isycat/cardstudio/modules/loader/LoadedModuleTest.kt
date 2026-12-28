@@ -25,6 +25,7 @@ import kotlinx.coroutines.withTimeout
 import toolkit.files.FilePath
 import toolkit.files.FileStore
 import toolkit.files.Product
+import toolkit.files.programDirectory
 import toolkit.ui.Notice
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
@@ -127,6 +128,18 @@ class LoadedModuleTest {
     fun saysWhatItOffers() = loaded {
         assertTrue(module.offers(CardPicturesCodec))
         assertFalse(module.offers(CardProgramCodec))
+    }
+
+    /** This test's own directory has no fonts beside it. */
+    @Test
+    fun looksForTheProgramsFontsBesideTheProgram() = loaded {
+        type.open(program, file("a.note", "first"))
+        until { program.log.entries.size == 2 }
+        val beside = assertNotNull(programDirectory()).text
+        for ((said, font) in program.log.entries.zip(listOf("fonts/toolkit-symbols.ttf", "ditto-fonts"))) {
+            assertTrue(font in said.message, said.message)
+            assertTrue("$beside/$font" in said.detail.orEmpty(), said.detail)
+        }
     }
 
     @Test

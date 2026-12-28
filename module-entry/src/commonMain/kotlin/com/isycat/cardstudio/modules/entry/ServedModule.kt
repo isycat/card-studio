@@ -58,6 +58,9 @@ private class ServedModule(private val link: Link, private val scope: CoroutineS
     private var context: ProgramContext? = null
     private var next = 0L
 
+    /** The program's fonts that could not be read, until there is a log to tell. */
+    private val missing = ArrayList<Pair<String, Exception>>()
+
     val cards = ServedCards()
 
     private val documents get() = checkNotNull(context) { "the program did not say what it has" }
@@ -68,6 +71,7 @@ private class ServedModule(private val link: Link, private val scope: CoroutineS
 
     override suspend fun start(program: ProgramFacts): ModuleFacts {
         Product.start(program.product, program.company)
+        program.directory?.let { readFonts(FilePath.of(it)) { file, problem -> missing += file to problem } }
         tellSnapshotChanges(scope)
         extension.install(InstalledTypes(extension.id, types))
         return ModuleFacts(
@@ -82,7 +86,10 @@ private class ServedModule(private val link: Link, private val scope: CoroutineS
     override suspend fun meet(context: ContextFacts) {
         val saves = ProgramFiles(context.services, link.service(CardProgramCodec))
         link.provide(SavedFilesCodec, saves)
-        this.context = ProgramContext(context.preferences?.let(::preferencesAt), program, saves, scope, extension.name)
+        val met = ProgramContext(context.preferences?.let(::preferencesAt), program, saves, scope, extension.name)
+        this.context = met
+        for ((file, problem) in missing) met.log.warning("The program's font $file could not be read", problem.stackTraceToString())
+        missing.clear()
     }
 
     override suspend fun new(type: String): OpenedDocument? = type(type).new(documents)?.let { documents.served(it).opened() }

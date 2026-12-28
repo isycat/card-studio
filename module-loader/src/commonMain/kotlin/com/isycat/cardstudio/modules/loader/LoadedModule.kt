@@ -25,6 +25,7 @@ import kotlinx.coroutines.CompletableDeferred
 import toolkit.files.FilePath
 import toolkit.files.FileStore
 import toolkit.files.Product
+import toolkit.files.programDirectory
 
 /**
  * An editor module loaded from a file of its own, as the program adds one it was built with: it opens the module's file
@@ -93,7 +94,8 @@ class LoadedModule private constructor(internal val link: Link, private val modu
         /** The module at the other end of [link], once it has told what it brings. */
         suspend fun of(link: Link): LoadedModule {
             val service = link.service(ModuleServiceCodec)
-            return LoadedModule(link, service, service.start(ProgramFacts(Product.id, Product.company)))
+            val program = ProgramFacts(Product.id, Product.company, programDirectory()?.text)
+            return LoadedModule(link, service, service.start(program))
         }
     }
 }

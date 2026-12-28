@@ -3,18 +3,23 @@ package com.isycat.cardstudio.modules.entry
 import com.isycat.editormodule.host.systemHost
 import kotlinx.coroutines.runBlocking
 import toolkit.files.FilePath
-import toolkit.files.programDirectory
 import toolkit.ui.useDittoFonts
 import toolkit.ui.useSymbolFont
 
-/** Has the module draw in the program's fonts, from beside the program, where the editor host reads them too. */
-internal fun readFonts() {
-    val beside = programDirectory() ?: return
-    fun read(path: FilePath): ByteArray = runBlocking { systemHost.files.read(path) }
-    // The system's fonts are drawn for what isn't there.
-    runCatching { useSymbolFont(read(beside.resolve("fonts/toolkit-symbols.ttf"))) }
-    runCatching { useDittoFonts { read(beside.resolve("ditto-fonts/$it")) } }
+internal actual fun readFonts(directory: FilePath, failed: (String, Exception) -> Unit) {
+    fun read(file: String): ByteArray = runBlocking { systemHost.files.read(directory.resolve(file)) }
+
+    fun use(file: String, take: () -> Unit) = try {
+        take()
+    } catch (@Suppress("TooGenericExceptionCaught") problem: Exception) {
+        failed(file, problem)
+    }
+    use(SYMBOLS) { useSymbolFont(read(SYMBOLS)) }
+    use(TEXT) { useDittoFonts { read("$TEXT/$it") } }
 }
+
+private const val SYMBOLS = "fonts/toolkit-symbols.ttf"
+private const val TEXT = "ditto-fonts"
 
 /** The thread the module's interface and documents are on. */
 internal expect fun interfaceThread(): kotlinx.coroutines.CoroutineDispatcher
