@@ -48,5 +48,9 @@ kotlin {
         commonMain.dependencies {
             api(project(":module-link"))
         }
+        // Compose brings it, but not to code that several native targets share.
+        nativeMain.dependencies {
+            implementation("androidx.navigationevent:navigationevent:1.1.0")
+        }
     }
 }
