@@ -21,6 +21,7 @@ import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -35,6 +36,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
@@ -47,6 +49,7 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntSize
@@ -203,6 +206,14 @@ internal fun <C : Any, S : Any> CardPreviewPane(
         val field = current?.let { it.fieldAt(pressed, it.partAt(pressed)) }
         cardMenu(session, card, field, if (field == null) current?.pictureAt(pressed, card.pictures.count(document.shown)) else null)
     }
+    val focuses = LocalFocusManager.current
+
+    // Tab on the card: true where it went on from a field, false where it is left to the panels.
+    fun tabbed(back: Boolean): Boolean = when {
+        session.tab.reachedCard -> focuses.moveFocus(if (back) FocusDirection.Previous else FocusDirection.Next)
+        session.tab.repeats -> true
+        else -> current?.hits?.let { now.onCard?.step(it, back) } == true
+    }
     ContextMenu(menu, modifier) {
         Box(
             Modifier
@@ -211,9 +222,13 @@ internal fun <C : Any, S : Any> CardPreviewPane(
                 .onSizeChanged { pane = it }
                 .clipToBounds()
                 .focusRequester(focus)
-                .onFocusChanged { session.previewFocused = it.isFocused }
+                .onFocusChanged {
+                    if (it.isFocused != session.previewFocused) session.tab.cardFocused(it.isFocused)
+                    session.previewFocused = it.isFocused
+                }
                 .focusable()
                 .onKeyEvent { event ->
+                    if (event.isTab) return@onKeyEvent tabbed(event.isShiftPressed)
                     event.type == KeyEventType.KeyDown && (now.onKey(event) || paneKey(event.key, document, session.actions::deletePicked))
                 }
                 .mouseHover { pointer = it?.takeUnless(document.onCard::holds) }

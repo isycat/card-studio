@@ -15,9 +15,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.OffsetMapping
@@ -73,13 +77,19 @@ fun SymbolTextField(
     val draw = remember(printed) { printed?.let(::Printed) ?: VisualTransformation.None }
     val inline = picker?.takeIf { pickerInline }
     val fieldModifier = (if (inline == null) modifier else Modifier.fillMaxWidth()).onLeaving(onFocusLost)
+    val focus = LocalFocusManager.current
+    // A shared field with symbols types a tab character for Tab. The words offered at the caret take Tab themselves.
+    val leaves = Modifier.onPreviewKeyEvent { event ->
+        val offers = suggest?.invoke(value, value.length).orEmpty().isNotEmpty()
+        event.isTab && !offers && focus.moveFocus(if (event.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
+    }
     val field = @Composable {
         if (singleLine) {
             Field(
                 value,
                 onValueChange,
                 name,
-                fieldModifier.textFieldFocus(),
+                leaves.then(fieldModifier).textFieldFocus(),
                 placeholder.orEmpty(),
                 suggestAt = suggest,
                 symbols = symbols,

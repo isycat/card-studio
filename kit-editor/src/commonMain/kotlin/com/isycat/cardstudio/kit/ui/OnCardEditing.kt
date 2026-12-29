@@ -66,11 +66,15 @@ class OnCardEditing(private val document: CardDocument<*>, private val parts: Pa
         document.pick(part, focus = false)
     }
 
-    /** Tab in the editor: opens the next field printed on the card, or the one before when [back]. */
-    fun step(hits: CardHitMap, back: Boolean) {
-        val from = document.onCard.field ?: return
-        val next = hits.step(from, back) { fields.stopsAt(it, hits) } ?: return
+    /**
+     * Tab on the card: opens the next field printed on it, or the one before when [back], from the field that is edited or
+     * was finished last and is still picked. False where there is none.
+     */
+    fun step(hits: CardHitMap, back: Boolean): Boolean {
+        val from = document.onCard.field ?: document.onCard.last?.takeIf { fields.partOf(it) == document.picked } ?: return false
+        val next = hits.step(from, back) { fields.stopsAt(it, hits) } ?: return false
         open(next.id, next.rect())
+        return true
     }
 }
 

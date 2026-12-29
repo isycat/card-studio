@@ -2,7 +2,11 @@ package com.isycat.cardstudio.kit.testing
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -33,11 +37,14 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.isycat.cardstudio.kit.card.CardHitMap
 import com.isycat.cardstudio.kit.editor.CardSession
 import com.isycat.cardstudio.kit.ui.CardView
 import com.isycat.cardstudio.kit.ui.OnCardEdit
 import com.isycat.cardstudio.kit.ui.PREVIEW_TAG
+import com.isycat.cardstudio.kit.ui.SHOW_PANELS
 import com.isycat.cardstudio.kit.ui.rect
 import com.isycat.compose.ditto.Ditto
 import com.isycat.compose.ditto.Edge
@@ -53,6 +60,7 @@ class EditorWindow<C : Any, S : Any> internal constructor(
     private val session: CardSession<C>,
     private val card: CardView<C, S>,
     private val inputMode: () -> InputMode,
+    private val room: MutableState<Dp>,
 ) : ComposeUiTest by test {
     /** Waits until the card is drawn as it stands, and gives its scene. */
     fun drawn(): S {
@@ -166,6 +174,93 @@ class EditorWindow<C : Any, S : Any> internal constructor(
         }
     }
 
+    /**
+     * In a window that opened narrow: checks that the panels hidden there show again once it is wide, that those the person hid stay hidden, and
+     * that a button over the card shows hidden ones.
+     */
+    fun checkPanelRoom() {
+        fun hidden() = session.panels.hidden
+
+        fun button() = onAllNodes(hasText(SHOW_PANELS))
+        check(hidden()) { "the panels cover the card in a narrow window" }
+        screenshot("panels-hidden-narrow")
+        resize(WIDE_WINDOW)
+        check(!hidden()) { "the panels stay hidden once the window is wide" }
+        check(button().fetchSemanticsNodes().isEmpty()) { "$SHOW_PANELS is offered while they show" }
+        session.panels.hidden = true
+        resize(NARROW_WINDOW)
+        resize(WIDE_WINDOW)
+        check(hidden()) { "panels the person hid come back with a wider window" }
+        screenshot("panels-hidden-wide")
+        button().onFirst().performClick()
+        waitForIdle()
+        check(!hidden()) { "$SHOW_PANELS leaves them hidden" }
+        resize(NARROW_WINDOW)
+        button().onFirst().performClick()
+        waitForIdle()
+        check(!hidden()) { "$SHOW_PANELS doesn't show them in a narrow window" }
+        session.panels.hidden = true
+        waitForIdle()
+        resize(WIDE_WINDOW)
+        check(hidden()) { "panels hidden by the person in a narrow window come back" }
+    }
+
+    /**
+     * Edits [field] on the card and finishes it, and checks that Tab then goes to the next field and leaves the panels.
+     * With nothing picked Tab hides them, once however long it is held, and the card doesn't move.
+     */
+    fun checkTabAfterField(field: String) {
+        fun hidden() = session.panels.hidden
+        val editing = session.editor.onCard
+        clickOnCard(field)
+        press(Key.Escape)
+        check(editing.field == null && session.previewFocused) { "Escape doesn't finish $field" }
+        press(Key.Tab)
+        check(!hidden()) { "Tab after $field hides the panels" }
+        check(editing.field != null && editing.field != field) { "Tab after $field opens ${editing.field}" }
+        // The first finishes the field, the second picks nothing.
+        press(Key.Escape)
+        press(Key.Escape)
+        val before = session.view.origin to session.view.scale
+        onAllNodes(isFocused()).onLast().performKeyInput {
+            keyDown(Key.Tab)
+            advanceEventTime(HELD_MS)
+            keyUp(Key.Tab)
+        }
+        waitForIdle()
+        check(hidden()) { "Tab on the card with nothing picked leaves the panels shown" }
+        check(session.view.origin to session.view.scale == before) { "hiding the panels moves the card" }
+        press(Key.Tab)
+        check(!hidden()) { "Tab doesn't show the panels again" }
+        check(session.view.origin to session.view.scale == before) { "showing the panels moves the card" }
+    }
+
+    /** From the text field called [name], checks that Tab goes round the panels' fields: it types nothing and hides nothing. */
+    fun checkTabInPanels(name: String) {
+        fun field() = onAllNodes(hasSetTextAction() and hasContentDescription(name)).onFirst()
+
+        fun said() = field().fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text
+        val before = said()
+        field().performClick()
+        waitForIdle()
+        val from = focused().id
+        var left = 0
+        while (left < MOST_STOPS) {
+            press(Key.Tab)
+            left++
+            check(said() == before) { "Tab types in $name" }
+            check(!session.panels.hidden) { "Tab from field to field hides the panels after $left" }
+            check(left > 1 || focused().id != from) { "Tab doesn't leave $name" }
+            if (focused().id == from) return
+        }
+        error("Tab doesn't come back to $name in $MOST_STOPS steps")
+    }
+
+    private fun resize(width: Int) {
+        room.value = width.dp
+        waitForIdle()
+    }
+
     /** Types in the field called [name] and presses Escape, which puts back what it said. */
     fun checkEscape(name: String) {
         fun field() = onAllNodes(hasSetTextAction() and hasContentDescription(name)).onFirst()
@@ -237,6 +332,14 @@ class EditorWindow<C : Any, S : Any> internal constructor(
         const val DRAWN_MS = 60_000L
         const val ANIMATION_MS = 600L
 
+        /** How long Tab is held to repeat, and more stops than the panels have. */
+        const val HELD_MS = 1_000L
+        const val MOST_STOPS = 200
+
+        /** Windows too narrow for the panels beside the card, and wide enough, in dp. */
+        const val NARROW_WINDOW = 800
+        const val WIDE_WINDOW = 1440
+
         /** From the window's edge to that of a column of panels, and from its top to a place on that edge. */
         const val COLUMN_EDGE = 13f
         const val EDGE_TOP = 100f
@@ -261,21 +364,25 @@ class EditorWindow<C : Any, S : Any> internal constructor(
     }
 }
 
-/** Runs [test] on [session]'s editor, shown in a window [width] by [height] dp; [card] is its card's view. */
+/** Runs [test] on [session]'s editor, shown in a window [width] by [height] dp; [card] is its card's view. The editor opens [opensAt] dp wide. */
 @OptIn(ExperimentalTestApi::class)
 fun <C : Any, S : Any> editorWindow(
     session: CardSession<C>,
     card: CardView<C, S>,
     width: Int = 1440,
     height: Int = 900,
+    opensAt: Int = width,
     test: EditorWindow<C, S>.() -> Unit,
 ) = runSkikoComposeUiTest(Size(width.toFloat(), height.toFloat()), Density(1f)) {
     lateinit var mode: InputModeManager
+    val room = mutableStateOf(opensAt.dp)
     setContent {
         mode = LocalInputModeManager.current
         EditorTheme {
-            Box(Modifier.fillMaxSize().background(Ditto.colors.surfaceLowest)) { session.Screen(Modifier.fillMaxSize()) }
+            Box(Modifier.fillMaxSize().background(Ditto.colors.surfaceLowest)) {
+                session.Screen(Modifier.fillMaxHeight().width(room.value))
+            }
         }
     }
-    EditorWindow(this, session, card) { mode.inputMode }.apply { drawn() }.test()
+    EditorWindow(this, session, card, { mode.inputMode }, room).apply { drawn() }.test()
 }

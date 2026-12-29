@@ -20,6 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -27,8 +29,10 @@ import androidx.compose.ui.unit.dp
 import com.isycat.cardstudio.kit.editor.CardPrefs
 import com.isycat.cardstudio.kit.editor.CardSession
 import com.isycat.cardstudio.kit.platform.ReceivesTransfers
+import com.isycat.compose.ditto.Button
 import com.isycat.compose.ditto.DialogLayer
 import com.isycat.compose.ditto.Ditto
+import com.isycat.compose.ditto.DittoIcons
 import com.isycat.compose.ditto.Edge
 import com.isycat.compose.ditto.Fact
 import com.isycat.compose.ditto.PanelSpec
@@ -58,7 +62,12 @@ fun <C : Any, S : Any> CardEditorScreen(
     LaunchedEffect(session) { snapshotFlow { session.panels.saved }.drop(1).collect { session.prefs[CardPrefs.PANELS] = it } }
     CompositionLocalProvider(LocalPartFields provides session.fields) {
         DialogLayer(modifier.fillMaxSize(), dialogs) {
-            ReceivesTransfers(!session.actions.choosing, session.actions::drop, session.actions::paste, Modifier.fillMaxSize()) {
+            ReceivesTransfers(
+                !session.actions.choosing,
+                session.actions::drop,
+                session.actions::paste,
+                Modifier.fillMaxSize().onPreviewKeyEvent(session::hearTab),
+            ) {
                 val keyboard = remember { FocusRequester() }
                 ViewKeys(keyboard) {
                     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -68,6 +77,11 @@ fun <C : Any, S : Any> CardEditorScreen(
             }
         }
     }
+}
+
+private fun CardSession<*>.hearTab(event: KeyEvent): Boolean {
+    tab.heard(event)
+    return false
 }
 
 @Composable
@@ -82,18 +96,21 @@ private fun <C : Any, S : Any> BoxScope.Editor(
     keyboard: FocusRequester,
 ) {
     val places = session.panels
-    LaunchedEffect(session) { if (width < NARROW) places.hidden = true }
+    val narrow = width < NARROW
+    LaunchedEffect(session, narrow) { session.panelRoom.fit(narrow) }
+    LaunchedEffect(session) { snapshotFlow { places.hidden }.collect { if (!it) session.panelRoom.shown() } }
     val keys = panels.map { it.key }
     fun taken(side: Edge) = if (places.docked(side, keys)) EDGE + places.width(side) + BETWEEN else 0.dp
     val left = taken(Edge.Left)
     val right = taken(Edge.Right)
+    val (cardLeft, cardRight) = session.panelRoom.beside(left, right, narrow)
     val density = LocalDensity.current
     // What the notice takes of the card's room, so that it never lies over the card.
     var noticeHeight by remember { mutableIntStateOf(0) }
     SideEffect {
         session.view.room = with(density) {
             val top = CHIPS.toPx() + if (noticeHeight == 0) 0f else noticeHeight + BETWEEN.toPx()
-            Rect((left + EDGE).toPx(), top, (width - right - EDGE).toPx(), (height - FOOT).toPx())
+            Rect((cardLeft + EDGE).toPx(), top, (width - cardRight - EDGE).toPx(), (height - FOOT).toPx())
         }
     }
     CardPreviewPane(session, card, keyboard, Modifier.fillMaxSize())
@@ -105,7 +122,10 @@ private fun <C : Any, S : Any> BoxScope.Editor(
             card.layers(session.editor.shown),
             Modifier.padding(start = if (left == 0.dp) BETWEEN else left, end = right, top = EDGE),
             bar,
-        ) { framesLoading()?.let { Text(it, style = Ditto.type.label, color = Ditto.colors.onSurfaceVariant) } }
+        ) {
+            framesLoading()?.let { Text(it, style = Ditto.type.label, color = Ditto.colors.onSurfaceVariant) }
+            if (places.hidden) Button(SHOW_PANELS, { places.hidden = false }, icon = DittoIcons.Visibility, tip = "Tab")
+        }
     }
     LaidOutInTurn {
         EditorPanels(places, panels, PaddingValues(start = EDGE, top = EDGE, end = EDGE, bottom = FOOT))
@@ -154,7 +174,10 @@ private fun FocusRequests(session: CardSession<*>) {
 
 private const val FOCUS_FRAMES = 10
 
-// Narrower than this, the panels would cover the card, so they start hidden.
+/** The button over the card while its panels are hidden. */
+const val SHOW_PANELS = "Show panels"
+
+// Narrower than this, the panels would cover the card, so they are hidden until the editor is wider or the person shows them.
 private val NARROW = 960.dp
 
 private val EDGE = 10.dp

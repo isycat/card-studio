@@ -10,8 +10,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.KeyEvent
 import com.isycat.cardstudio.kit.platform.Received
 import com.isycat.cardstudio.kit.ui.PanelOrder
+import com.isycat.cardstudio.kit.ui.PanelRoom
 import com.isycat.cardstudio.kit.ui.PartFields
 import com.isycat.cardstudio.kit.ui.PreviewView
+import com.isycat.cardstudio.kit.ui.TabKey
 import com.isycat.cardstudio.kit.ui.WhenLoaded
 import com.isycat.cardstudio.kit.ui.cardKeys
 import com.isycat.cardstudio.kit.ui.programMenu
@@ -36,6 +38,10 @@ abstract class CardSession<C : Any>(val context: DocumentContext, val prefs: Car
 
     /** The panels, folded as they were left. */
     val panels = order.places(prefs[CardPrefs.PANELS])
+
+    internal val panelRoom = PanelRoom(panels)
+
+    internal val tab = TabKey()
 
     val view = PreviewView()
 

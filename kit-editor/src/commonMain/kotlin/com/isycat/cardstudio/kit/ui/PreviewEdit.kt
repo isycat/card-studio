@@ -61,6 +61,10 @@ class PreviewEditing {
     var field by mutableStateOf<String?>(null)
         private set
 
+    /** The field edited last, or now. */
+    var last: String? = null
+        private set
+
     /**
      * Which of the field's boxes it's edited at, in card units: the one clicked, for a field printed in several places (a
      * rules text printed twice); null to place it at the field's own box.
@@ -80,7 +84,10 @@ class PreviewEditing {
     fun edit(field: String?, box: Rect? = null) {
         if (field != this.field || box != this.box) bounds = null
         this.field = field
-        if (field != null) opened++
+        if (field != null) {
+            last = field
+            opened++
+        }
         this.box = box.takeIf { field != null }
     }
 
