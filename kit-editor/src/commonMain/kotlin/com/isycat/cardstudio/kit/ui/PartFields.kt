@@ -97,10 +97,12 @@ val LocalPartFields = staticCompositionLocalOf<PartFields> { error("No editor is
 
 /**
  * Registers this control as [part]'s field (or one of its fields, named [field]): it's scrolled to and focused when the
- * part is clicked in the preview, and it picks the part while it has focus.
+ * part is clicked in the preview, and it picks the part while it has focus. In an editor on the card it is that editor's row
+ * [field], outlined where [part] is printed while it has focus.
  */
 @Composable
 fun Modifier.partField(part: String, field: String = part): Modifier {
+    LocalEditorRows.current?.let { return this.then(it.row(part, field)) }
     val fields = LocalPartFields.current
     return this.then(fields.entry(field, focusable = true)).then(remember(fields, part) { fields.selects(part) })
 }
@@ -112,6 +114,7 @@ fun Modifier.partArea(part: String): Modifier = this.then(LocalPartFields.curren
 /** Picks [part] in the preview while this control has focus, so its box is outlined there. */
 @Composable
 fun Modifier.selectsPart(part: String): Modifier {
+    LocalEditorRows.current?.let { return this.then(it.row(part, name = null)) }
     val fields = LocalPartFields.current
     return this.then(remember(fields, part) { fields.selects(part) })
 }

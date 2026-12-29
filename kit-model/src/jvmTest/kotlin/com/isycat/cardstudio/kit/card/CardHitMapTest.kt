@@ -60,4 +60,52 @@ class CardHitMapTest {
         assertTrue(name.contains(40f, 30f))
         assertTrue(!name.contains(400f, 30f), "the far edge is the next field's")
     }
+
+    /** A border 5 deep round a card of 100 x 140, with a line printed on its foot. */
+    private val bordered = CardHitMap(
+        listOf(
+            CardHitMap.Field("border", "Border", 0f, 0f, 100f, 140f, hole = CardHitMap.Box(5f, 5f, 95f, 135f)),
+            CardHitMap.Field("copyright", "Copyright", 20f, 136f, 80f, 139f),
+        ),
+    )
+
+    @Test
+    fun `a ring is found on each side, not in its hole, nor where a field is printed on it`() {
+        for ((x, y) in listOf(2f to 70f, 98f to 70f, 50f to 2f, 10f to 138f)) assertEquals("border", bordered.at(x, y)?.id, "$x, $y")
+        assertNull(bordered.at(50f, 70f))
+        assertEquals("copyright", bordered.at(50f, 137f)?.id)
+        assertEquals(CardHitMap.Box(0f, 135f, 100f, 140f), bordered.of("border")!!.sideAt(50f, 138f))
+        assertEquals(CardHitMap.Box(95f, 0f, 100f, 140f), bordered.of("border")!!.sideAt(98f, 70f))
+    }
+
+    @Test
+    fun `fields of one editor are one stop, at the field named as the editor`() {
+        val map = CardHitMap(
+            listOf(
+                CardHitMap.Field("hp", "HP", 80f, 0f, 90f, 10f),
+                CardHitMap.Field("name:prefix", "Prefix", 0f, 1f, 10f, 10f),
+                CardHitMap.Field("name", "Name", 12f, 2f, 40f, 10f),
+                CardHitMap.Field("text", "Text", 0f, 20f, 90f, 40f),
+            ),
+        )
+        val editor = { id: String -> id.substringBefore(':') }
+        assertEquals("name", map.step("hp", editor = editor)?.id)
+        for (part in listOf("name", "name:prefix", "name:suffix")) {
+            assertEquals("text", map.step(part, editor = editor)?.id, part)
+            assertEquals("hp", map.step(part, back = true, editor = editor)?.id, part)
+        }
+        assertEquals("name", map.step("text", back = true, editor = editor)?.id)
+    }
+
+    @Test
+    fun `a click finds the row printed nearest to it`() {
+        val rows = listOf(
+            CardHitMap.Row("set", CardHitMap.Box(0f, 0f, 10f, 5f)),
+            CardHitMap.Row("artist", CardHitMap.Box(20f, 0f, 40f, 5f)),
+        )
+        val field = CardHitMap.Field("info", "Info", 0f, 0f, 40f, 5f, rows = rows)
+        assertEquals("set", field.rowAt(11f, 2f))
+        assertEquals("artist", field.rowAt(30f, 2f))
+        assertNull(CardHitMap.Field("info", "Info", 0f, 0f, 40f, 5f).rowAt(1f, 1f))
+    }
 }

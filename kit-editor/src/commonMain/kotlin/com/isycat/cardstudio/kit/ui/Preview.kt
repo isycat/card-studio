@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
@@ -72,9 +73,10 @@ fun PreviewView.cardShape(cardSize: Size, cornerShare: Float): RoundRect = cardS
  * one pointed at. It's drawn in [color] over a thin dark edge, so it shows on a light frame (a silver strip, a pale
  * name bar) as well as on a dark one. Given the [card]'s shape ([cardShape]), it stays on the card: a part that reaches
  * the card's edge is outlined just inside it instead, its corners rounded as the card's are where it meets them, and
- * nothing of it is drawn past the card.
+ * nothing of it is drawn past the card. A ring is outlined along the edge of its [hole] too, except where that is the
+ * card's edge.
  */
-fun DrawScope.drawPartOutline(rect: Rect, color: Color, dashed: Boolean, card: RoundRect? = null) {
+fun DrawScope.drawPartOutline(rect: Rect, color: Color, dashed: Boolean, card: RoundRect? = null, hole: Rect? = null) {
     val width = if (dashed) HOVER_STROKE else PICKED_STROKE
     val line = Stroke(width, pathEffect = if (dashed) PathEffect.dashPathEffect(floatArrayOf(DASH, DASH)) else null)
     val edge = Stroke(width + 2 * OUTLINE_EDGE)
@@ -89,6 +91,10 @@ fun DrawScope.drawPartOutline(rect: Rect, color: Color, dashed: Boolean, card: R
             onCard(box, inside, card, edge.width / 2)
         }
     val outline = Path().apply { addRoundRect(shape) }
+    if (hole != null) {
+        val inner = Path().apply { addRoundRect(RoundRect(hole, CornerRadius(OUTLINE_CORNER))) }
+        outline.op(outline, inner, PathOperation.Difference)
+    }
     val draw: DrawScope.() -> Unit = {
         drawPath(outline, OUTLINE_UNDER, style = edge)
         drawPath(outline, color, style = line)

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.Dp
 import com.isycat.cardstudio.kit.card.CardHitMap
@@ -37,6 +38,12 @@ interface OnCardFields {
     /** What [field] opens, or null for nothing. [onClose] finishes the controls that finish themselves (Enter). */
     fun of(field: String, onClose: () -> Unit): OnCardEdit?
 
+    /**
+     * What [field]'s editor is called: fields that open one editor have one name, and count as one stop for Tab. By default
+     * each field has its own.
+     */
+    fun editorOf(field: String): String = field
+
     /** The part [field] belongs to, picked in the panels while it's edited. By default the text before its first `:`. */
     fun partOf(field: String): String = field.substringBefore(':')
 
@@ -46,18 +53,30 @@ interface OnCardFields {
 
 /**
  * Editing a card where it's printed: a click on a field opens its editor over the preview ([fields] says what it
- * offers), and picks the field's part in the panels without taking the typing from the editor. Tab steps to the next
- * field on the card, and Escape (the pane's) closes it. The state is [document]'s [CardDocument.onCard].
+ * offers), and picks the field's part in the panels without taking the typing from the editor. Tab steps through the
+ * editor's rows and then to the next field on the card, and Escape (the pane's) closes it. The state is [document]'s [CardDocument.onCard].
  */
 class OnCardEditing(private val document: CardDocument<*>, private val parts: PartFields, val fields: OnCardFields) {
     /**
      * Opens [field]'s editor on the card, at [box] (the one of its boxes that was clicked, in card units), and picks its
-     * part in the panels.
+     * part in the panels. The keyboard goes to the editor's [row], by default the one named as the field.
      */
-    fun open(field: String, box: Rect? = null) {
-        document.onCard.edit(field, box)
+    fun open(field: String, box: Rect? = null, row: String? = null) = open(field, box, EditStart.Row(row ?: field))
+
+    /** [open]s [field] as clicked at [at], in card units. */
+    internal fun open(field: CardHitMap.Field, at: Offset) = open(field.id, field.sideAt(at.x, at.y).rect(), field.rowAt(at.x, at.y))
+
+    private fun open(field: String, box: Rect?, start: EditStart) {
+        document.onCard.edit(field, box, start)
         val part = fields.partOf(field)
-        document.pick(part, field = if (parts.has(field)) field else part, focus = false)
+        val row = (start as? EditStart.Row)?.name
+        document.pick(part, field = listOfNotNull(row, field).firstOrNull(parts::has) ?: part, focus = false)
+    }
+
+    /** The keyboard went to a row of the open editor that edits [part]. */
+    internal fun rowOf(part: String) {
+        val open = document.onCard.field ?: return
+        if (fields.editorOf(part) == fields.editorOf(open)) document.onCard.moveTo(part)
     }
 
     /** Closes the editor on the card and picks [part], as a click on something that isn't a field does: the card keeps the keyboard. */
@@ -72,8 +91,8 @@ class OnCardEditing(private val document: CardDocument<*>, private val parts: Pa
      */
     fun step(hits: CardHitMap, back: Boolean): Boolean {
         val from = document.onCard.field ?: document.onCard.last?.takeIf { fields.partOf(it) == document.picked } ?: return false
-        val next = hits.step(from, back) { fields.stopsAt(it, hits) } ?: return false
-        open(next.id, next.rect())
+        val next = hits.step(from, back, fields::editorOf) { fields.stopsAt(it, hits) } ?: return false
+        open(next.id, next.sideAt(next.left, next.bottom).rect(), if (back) EditStart.Last else EditStart.First)
         return true
     }
 }
@@ -113,8 +132,17 @@ private fun FieldEditor(
         Unit
     }
     val edit = editing.fields.of(field, close)
-    val clicked = state.box
-    val box = remember(field, clicked) { clicked?.let { scene.printedBoxAt(field, it) } ?: scene.printedBox(field) }
+    // It stays there while the keyboard goes through its rows.
+    val box = remember(state.opened) {
+        val clicked = state.box
+        val ring = hits.of(field)?.takeIf { it.hole != null }
+        when {
+            // Beside the side of the border that was clicked, not beside the whole card.
+            ring != null -> clicked ?: ring.sideAt(ring.left, ring.bottom).rect()
+            clicked != null -> scene.printedBoxAt(field, clicked)
+            else -> scene.printedBox(field)
+        }
+    }
     if (edit == null || box == null) return
     when (edit) {
         is OnCardEdit.Panel ->
@@ -127,6 +155,7 @@ private fun FieldEditor(
                 edit.width,
                 close,
                 onStep = { back -> editing.step(hits, back) },
+                onRow = editing::rowOf,
                 content = edit.content,
             )
         is OnCardEdit.Menu -> PreviewFieldMenu(state, view, box, edit.options, edit.selected, edit.onSelect, close)

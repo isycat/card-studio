@@ -1,5 +1,6 @@
 package com.isycat.cardstudio.kit.ui
 
+import androidx.compose.ui.geometry.Offset
 import com.isycat.cardstudio.kit.card.CardHitMap
 import com.isycat.cardstudio.kit.editor.CardActions
 import com.isycat.cardstudio.kit.editor.CardDocument
@@ -11,14 +12,20 @@ import com.isycat.compose.ditto.MenuEntry
 import com.isycat.compose.ditto.MenuItem
 import com.isycat.compose.ditto.MenuLine
 
-/** The menu of a right press on the card: on [field], on picture [picture], or on neither, where [scene] has them. */
-internal fun <C : Any> cardMenu(session: CardSession<C>, card: CardView<C, *>, field: CardHitMap.Field?, picture: Int?): List<MenuEntry> {
+/** The menu of a right press at [at] on the card, in card units: on [field], on picture [picture], or on neither, where [scene] has them. */
+internal fun <C : Any> cardMenu(
+    session: CardSession<C>,
+    card: CardView<C, *>,
+    at: Offset,
+    field: CardHitMap.Field?,
+    picture: Int?,
+): List<MenuEntry> {
     val on = card.onCard
     val edit = if (field == null || on == null || !on.fields.edits(field.id)) {
         null
     } else {
         val label = (on.fields.of(field.id) {} as? OnCardEdit.Panel)?.label?.replaceFirstChar(Char::lowercase)
-        MenuItem(if (label == null) "Edit" else "Edit $label", DittoIcons.Edit) { on.open(field.id, field.rect()) }
+        MenuItem(if (label == null) "Edit" else "Edit $label", DittoIcons.Edit) { on.open(field, at) }
     }
     val own = if (picture == null) emptyList() else pictureMenu(session.actions, session.editor, card.pictures, picture)
     return listOfNotNull(edit) + own + (if (edit == null && own.isEmpty()) emptyList() else listOf(MenuLine)) + anywhere(session) +

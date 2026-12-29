@@ -9,6 +9,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.input.InputMode
@@ -36,6 +37,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -76,6 +78,24 @@ class EditorWindow<C : Any, S : Any> internal constructor(
         onNodeWithTag(PREVIEW_TAG).performMouseInput {
             moveTo(at - Offset(1f, 0f))
             moveTo(at)
+        }
+        waitForIdle()
+    }
+
+    /** Clicks [at], in card units. */
+    fun clickAt(at: Offset) {
+        drawn()
+        onNodeWithTag(PREVIEW_TAG).performMouseInput { click(session.view.run { origin + at * scale }) }
+        waitForIdle()
+    }
+
+    /** What the text field with the keyboard says. */
+    fun typing(): String? = focused().config.getOrNull(SemanticsProperties.EditableText)?.text
+
+    /** Presses Tab, or Shift Tab when [back], in the editor open on the card. */
+    fun tab(back: Boolean = false) {
+        onAllNodes(isFocused()).onLast().performKeyInput {
+            if (back) withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } else pressKey(Key.Tab)
         }
         waitForIdle()
     }
@@ -325,7 +345,9 @@ class EditorWindow<C : Any, S : Any> internal constructor(
     private fun placeOf(field: String): Offset {
         val hits: CardHitMap = checkNotNull(card.preview(drawn()).hits) { "The card can't be edited where it's printed" }
         val box = checkNotNull(hits.of(field)) { "The card doesn't print $field" }
-        return session.view.toScreen(box.rect()).center
+        // A ring has nothing of it in the middle.
+        val at = if (box.hole == null) box.rect() else box.sideAt(box.left, box.height / 2).run { Rect(left, top, right, bottom) }
+        return session.view.toScreen(at).center
     }
 
     private companion object {

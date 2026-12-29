@@ -187,7 +187,7 @@ private fun SymbolGrid(picker: SymbolPicker, focused: Boolean, onPick: (String) 
 @Composable
 private fun SymbolButton(picker: SymbolPicker, caret: FieldCaret) {
     var open by remember { mutableStateOf(false) }
-    Box {
+    Box(Modifier.pastWithTab()) {
         FieldButton(picker.icon, picker.label) { open = !open }
         if (open) {
             Popover({ open = false }, Modifier.width(PICKS_WIDTH), side = Side.Left, clearOfPanel = true) {

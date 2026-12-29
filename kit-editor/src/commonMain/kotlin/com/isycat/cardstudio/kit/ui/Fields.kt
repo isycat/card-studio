@@ -1,8 +1,10 @@
 package com.isycat.cardstudio.kit.ui
 
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -30,7 +32,7 @@ fun PanelField(
     placeholder: String? = null,
     onSubmit: (() -> Unit)? = null,
     suggest: ((String) -> List<Suggestion>)? = null,
-    trailing: @Composable RowScope.() -> Unit = {},
+    trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val submit = onSubmit ?: LocalFinishes.current
     Field(
@@ -45,7 +47,7 @@ fun PanelField(
             submit?.invoke()
             submit != null
         },
-        trail = trailing,
+        trail = { if (trailing != null) Row(Modifier.pastWithTab(), verticalAlignment = Alignment.CenterVertically, content = trailing) },
     )
 }
 

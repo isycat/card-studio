@@ -204,7 +204,19 @@ internal fun <C : Any, S : Any> CardPreviewPane(
     var pressed by remember { mutableStateOf(Offset.Zero) }
     val menu = {
         val field = current?.let { it.fieldAt(pressed, it.partAt(pressed)) }
-        cardMenu(session, card, field, if (field == null) current?.pictureAt(pressed, card.pictures.count(document.shown)) else null)
+        cardMenu(
+            session,
+            card,
+            pressed,
+            field,
+            if (field ==
+                null
+            ) {
+                current?.pictureAt(pressed, card.pictures.count(document.shown))
+            } else {
+                null
+            },
+        )
     }
     val focuses = LocalFocusManager.current
 
@@ -287,7 +299,7 @@ internal fun <C : Any, S : Any> CardPreviewPane(
                             val field = current?.fieldAt(at, part)
                             val on = now.onCard
                             when {
-                                on != null && field != null && on.fields.edits(field.id) -> on.open(field.id, field.rect())
+                                on != null && field != null && on.fields.edits(field.id) -> on.open(field, at)
                                 on != null -> on.close(part?.key)
                                 else -> document.pick(part?.key, focus = false)
                             }
@@ -306,13 +318,18 @@ internal fun <C : Any, S : Any> CardPreviewPane(
                 // The field being edited is outlined where it's printed; otherwise whatever is picked.
                 val edited = document.onCard
                 val editedAt = edited.field?.let { f -> edited.box?.let { scene.printedBoxAt(f, it) } }
-                val outlined = editedAt ?: (edited.field ?: document.picked)?.let { scene.printedBox(it) }
+                val shownPart = edited.field ?: document.picked
+                val outlined = editedAt ?: shownPart?.let { scene.printedBox(it) }
                 val name = document.picked?.takeIf { edited.field == null }?.let(scene::nameOf)
                 val hoverBox = hoveredField?.let { scene.printedBoxAt(it) } ?: hovered?.box
-                val outlines = listOfNotNull(
-                    outlined?.let { Outline(it, colors.primary, dashed = false, name?.let { text -> partName(text) }) },
-                    hoverBox?.takeIf { it != outlined }?.let { Outline(it, colors.onSurface.copy(alpha = HOVER_ALPHA), dashed = true) },
-                )
+                val picked = outlined?.let { box ->
+                    val hole = shownPart?.let { scene.hits?.of(it) }?.hole?.rect()
+                    Outline(box, colors.primary, dashed = false, name?.let { text -> partName(text) }, hole)
+                }
+                val pointed = hoverBox?.let {
+                    Outline(it, colors.onSurface.copy(alpha = HOVER_ALPHA), dashed = true, hole = hoveredField?.hole?.rect())
+                }
+                val outlines = listOfNotNull(picked, pointed?.takeIf { it.box != picked?.box || it.hole != picked.hole })
                 CardPictures(still, still.has(look) || !oneThread, outlines, scene, view, pane, Modifier.fillMaxSize()) {
                     val shape = view.cardShape(scene.size, scene.cornerShare)
                     drawCardShadow(shape)

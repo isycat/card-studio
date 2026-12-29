@@ -10,20 +10,67 @@ package com.isycat.cardstudio.kit.card
  * click means is the one it finds.
  */
 class CardHitMap(val fields: List<Field>) {
-    /** One field's place on the card, in card units: its [id], what to call it ([label]), and the box it covers. */
-    class Field(val id: String, val label: String, val left: Float, val top: Float, val right: Float, val bottom: Float) {
+    /**
+     * One field's place on the card, in card units: its [id], what to call it ([label]), and the box it covers. A field
+     * all round the card (its border) covers a ring: the box without its [hole]. Where one box prints several rows of the
+     * editor it opens, [rows] says where each is printed.
+     */
+    class Field(
+        val id: String,
+        val label: String,
+        val left: Float,
+        val top: Float,
+        val right: Float,
+        val bottom: Float,
+        val hole: Box? = null,
+        val rows: List<Row> = emptyList(),
+    ) {
         val width: Float get() = right - left
         val height: Float get() = bottom - top
-        val area: Float get() = width * height
+        val area: Float get() = width * height - (hole?.area ?: 0f)
         val isEmpty: Boolean get() = width <= 0f || height <= 0f
 
-        fun contains(x: Float, y: Float): Boolean = x >= left && x < right && y >= top && y < bottom
+        fun contains(x: Float, y: Float): Boolean = x >= left && x < right && y >= top && y < bottom && hole?.contains(x, y) != true
+
+        /** The row printed at [x], [y] or nearest to it; null for a field that doesn't tell its rows apart. */
+        fun rowAt(x: Float, y: Float): String? = rows.minByOrNull { it.box.distanceTo(x, y) }?.id
+
+        /** What an editor opened at [x], [y] is placed by: the field's box, or for a ring its side that is nearest. */
+        fun sideAt(x: Float, y: Float): Box {
+            val inner = hole ?: return Box(left, top, right, bottom)
+            return listOf(
+                Box(left, inner.bottom, right, bottom),
+                Box(left, top, right, inner.top),
+                Box(left, top, inner.left, bottom),
+                Box(inner.right, top, right, bottom),
+            ).filter { it.area > 0f }.minByOrNull { it.distanceTo(x, y) } ?: Box(left, top, right, bottom)
+        }
     }
+
+    /** A box in card units. */
+    data class Box(val left: Float, val top: Float, val right: Float, val bottom: Float) {
+        val area: Float get() = (right - left).coerceAtLeast(0f) * (bottom - top).coerceAtLeast(0f)
+
+        fun contains(x: Float, y: Float): Boolean = x >= left && x < right && y >= top && y < bottom
+
+        /** How far [x], [y] is from this box, squared; 0 in it. */
+        fun distanceTo(x: Float, y: Float): Float {
+            val across = maxOf(left - x, 0f, x - right)
+            val down = maxOf(top - y, 0f, y - bottom)
+            return across * across + down * down
+        }
+    }
+
+    /** Where row [id] of a field's editor is printed. */
+    class Row(val id: String, val box: Box)
 
     private val byId = fields.associateBy { it.id }
 
-    /** The field under [x], [y] (in card units): the smallest box there, so a field inside another is found first. */
-    fun at(x: Float, y: Float): Field? = fields.filter { it.contains(x, y) }.minByOrNull { it.area }
+    /**
+     * The field under [x], [y] (in card units): the smallest box there, so a field inside another is found first. What is
+     * printed on a ring is found before the ring.
+     */
+    fun at(x: Float, y: Float): Field? = fields.filter { it.contains(x, y) }.minWithOrNull(compareBy({ it.hole != null }, { it.area }))
 
     fun of(id: String): Field? = byId[id]
 
@@ -32,14 +79,17 @@ class CardHitMap(val fields: List<Field>) {
 
     /**
      * The field after [id] in reading order, or the one before it when [back]; the one at the end wraps round to the
-     * other end. Null when [id] isn't here, or is the only field.
+     * other end. The fields that open one [editor] count as one, at the field named as the editor or else the first of
+     * them. Null when no field of [id]'s editor is here, or there is no other.
      */
-    fun step(id: String, back: Boolean = false, keep: (Field) -> Boolean = { true }): Field? {
-        val ordered = order.filter { keep(it) || it.id == id }
-        val at = ordered.indexOfFirst { it.id == id }
-        if (at < 0 || ordered.size < 2) return null
-        val next = ordered[(at + if (back) -1 else 1).mod(ordered.size)]
-        return next.takeUnless { it.id == id }
+    fun step(id: String, back: Boolean = false, editor: (String) -> String = { it }, keep: (Field) -> Boolean = { true }): Field? {
+        val from = editor(id)
+        val stops = order.filter { keep(it) || editor(it.id) == from }.groupBy { editor(it.id) }
+            .map { (name, its) -> its.firstOrNull { it.id == name } ?: its.first() }
+            .let(::CardHitMap).order
+        val at = stops.indexOfFirst { editor(it.id) == from }
+        if (at < 0 || stops.size < 2) return null
+        return stops[(at + if (back) -1 else 1).mod(stops.size)]
     }
 
     /** Builds a hit map as a card is laid out; boxes that cover nothing are left out. */

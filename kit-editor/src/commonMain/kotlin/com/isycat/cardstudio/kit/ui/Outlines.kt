@@ -19,8 +19,11 @@ import com.isycat.cardstudio.cards.PlacedPicture
 import kotlin.math.ceil
 import kotlin.math.floor
 
-/** What the preview shows over the card: an outline round the part at [box], in card units, and the part's [name] over it. */
-internal data class Outline(val box: Rect, val color: Color, val dashed: Boolean, val name: PartName? = null)
+/**
+ * What the preview shows over the card: an outline round the part at [box], in card units, and the part's [name] over it.
+ * A ring, as the card's border, is outlined along its [hole] too.
+ */
+internal data class Outline(val box: Rect, val color: Color, val dashed: Boolean, val name: PartName? = null, val hole: Rect? = null)
 
 /** A name laid out as [text], in [color] on [ground]. */
 internal data class PartName(val text: TextLayoutResult, val ground: Color)
@@ -53,6 +56,7 @@ internal class Outlines(private val density: Float) {
 
     private fun Look.drawn(): Drawn {
         val box = Rect(outline.box.topLeft * scale, outline.box.size * scale)
+        val hole = outline.hole?.let { Rect(it.topLeft * scale, it.size * scale) }
         val gap = TAG_GAP.value * density
         val name = outline.name?.let {
             val at = if (inside) box.topLeft + Offset(gap * 2, gap * 2) else Offset(box.left, box.top - it.height - gap)
@@ -67,7 +71,7 @@ internal class Outlines(private val density: Float) {
         val picture = recorded(IntRect(IntOffset.Zero, size), density) {
             translate(-corner.x, -corner.y) {
                 val shape: RoundRect = cardShape(Rect(Offset.Zero, card * scale), cornerShare)
-                drawPartOutline(box, outline.color, outline.dashed, shape)
+                drawPartOutline(box, outline.color, outline.dashed, shape, hole)
                 name?.let { (its, place) -> draw(its, place) }
             }
         }

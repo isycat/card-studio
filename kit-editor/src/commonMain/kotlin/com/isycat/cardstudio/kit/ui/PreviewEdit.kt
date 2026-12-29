@@ -9,15 +9,22 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
@@ -32,6 +39,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -51,6 +59,8 @@ import kotlin.math.roundToInt
 
 /** The field's box as the preview draws and hit-tests it. */
 fun CardHitMap.Field.rect(): Rect = Rect(left, top, right, bottom)
+
+internal fun CardHitMap.Box.rect(): Rect = Rect(left, top, right, bottom)
 
 /**
  * Which field is being edited on the card itself, as the hit map names it, and where its editor sits on the preview, so
@@ -80,10 +90,18 @@ class PreviewEditing {
     internal var opened by mutableStateOf(0)
         private set
 
-    /** Opens [field]'s editor on the card, at [box] when it's printed in several places, or closes the open one with null. */
-    fun edit(field: String?, box: Rect? = null) {
+    /** Where in the editor opened last the keyboard goes. */
+    internal var start: EditStart = EditStart.First
+        private set
+
+    /**
+     * Opens [field]'s editor on the card, at [box] when it's printed in several places, with the keyboard where [start]
+     * says, or closes the open one with null.
+     */
+    internal fun edit(field: String?, box: Rect? = null, start: EditStart = EditStart.First) {
         if (field != this.field || box != this.box) bounds = null
         this.field = field
+        this.start = start
         if (field != null) {
             last = field
             opened++
@@ -93,9 +111,64 @@ class PreviewEditing {
 
     fun close() = edit(null)
 
+    /** The keyboard went to another row of the open editor, which edits [field]: that is outlined, and the editor stays. */
+    internal fun moveTo(field: String) {
+        if (this.field == null || field == this.field) return
+        this.field = field
+        last = field
+        box = null
+    }
+
     /** Whether the editor covers [point] (in the preview's pixels), so the preview should leave the press alone. */
     fun holds(point: Offset): Boolean = field != null && bounds?.contains(point) == true
 }
+
+/** Where in an editor on the card the keyboard goes when it opens. */
+internal sealed interface EditStart {
+    data object First : EditStart
+
+    data object Last : EditStart
+
+    /** The row registered as [name] ([partField]), or the first control where there is none. */
+    data class Row(val name: String) : EditStart
+}
+
+/**
+ * The rows of the editor open on the card, as [partField] names them, so it can open with the keyboard in one of them.
+ * [onRow] is told the part of the card a row edits when the keyboard goes there.
+ */
+internal class EditorRows(private val onRow: (part: String) -> Unit) {
+    private val rows = mutableMapOf<String, FocusRequester>()
+
+    /** While the editor opens, what was clicked stays outlined, not its row's part. */
+    private var opening = false
+
+    /** Puts the keyboard in row [name], or in [first] where there is none. */
+    fun open(name: String?, first: FocusRequester) {
+        opening = true
+        val row = rows[name]
+        if (row == null || runCatching { row.requestFocus() }.getOrDefault(false) != true) runCatching { first.requestFocus() }
+        opening = false
+    }
+
+    /** A control that edits [part], registered as row [name] where it has one. */
+    @Composable
+    fun row(part: String, name: String?): Modifier {
+        val focus = remember { FocusRequester() }
+        DisposableEffect(name, focus) {
+            if (name != null) rows[name] = focus
+            onDispose { if (rows[name] === focus) rows.remove(name) }
+        }
+        return Modifier.focusRequester(focus).onFocusChanged { if (it.hasFocus && !opening) onRow(part) }
+    }
+}
+
+/** The rows of the editor on the card that these controls are in; null in the panels. */
+internal val LocalEditorRows = staticCompositionLocalOf<EditorRows?> { null }
+
+/** Goes round the buttons at the end of a text field: Tab in an editor on the card goes from field to field, past them. */
+@Composable
+internal fun Modifier.pastWithTab(): Modifier = if (LocalEditorRows.current == null) this else this.focusProperties { canFocus = false }
 
 /** What Enter in a text field of one line does where the field names nothing of its own: it closes the editor on the card. Null in the panels. */
 internal val LocalFinishes = compositionLocalOf<(() -> Unit)?> { null }
@@ -103,8 +176,9 @@ internal val LocalFinishes = compositionLocalOf<(() -> Unit)?> { null }
 /**
  * The control that edits one field where it's printed: a small panel over the preview, pinned under the field's box
  * ([box], in card units) and following the card as it's zoomed and panned. It opens with its first control focused, so
- * typing goes straight in; Escape closes it ([onClose]), and Tab steps to the next field on the card ([onStep]) rather
- * than to the next control, as it does in the panels. [label] names the field above the control, and [hint] says under it
+ * typing goes straight in, or with the row [PreviewEditing.start] names; Escape closes it ([onClose]). Tab goes to its next
+ * field, and from the last one to the next field on the card ([onStep]); Shift Tab goes the other way. [onRow] is told the
+ * part a row edits when the keyboard goes there. [label] names the field above the control, and [hint] says under it
  * what finishes it.
  */
 @Composable
@@ -117,9 +191,14 @@ internal fun PreviewFieldEditor(
     width: Dp,
     onClose: () -> Unit,
     onStep: (back: Boolean) -> Unit,
+    onRow: (part: String) -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val focus = remember { FocusRequester() }
+    val moves = LocalFocusManager.current
+    val tab = remember { TabStop() }
+    val told by rememberUpdatedState(onRow)
+    val rows = remember { EditorRows { told(it) } }
     val target = view.toScreen(box)
     Layout(
         modifier = Modifier.fillMaxSize(),
@@ -136,7 +215,7 @@ internal fun PreviewFieldEditor(
                                 true
                             }
                             event.key == Key.Tab && plain -> {
-                                onStep(event.isShiftPressed)
+                                if (!tab.moves(moves, event.isShiftPressed)) onStep(event.isShiftPressed)
                                 true
                             }
                             else -> false
@@ -145,9 +224,15 @@ internal fun PreviewFieldEditor(
             ) {
                 Panel(label, actions = { IconButton(DittoIcons.Close, "Close", onClose) }) {
                     // The keyboard goes to the first control in it, not to the button in its heading.
-                    Column(Modifier.focusRequester(focus).focusGroup(), Arrangement.spacedBy(Ditto.sizes.gap)) {
+                    Column(Modifier.focusRequester(focus).then(tab.edge).focusGroup(), Arrangement.spacedBy(Ditto.sizes.gap)) {
                         // A group of the panels shown here doesn't say its heading again under this one.
-                        CompositionLocalProvider(LocalHeading provides label, LocalFinishes provides onClose) { content() }
+                        CompositionLocalProvider(
+                            LocalHeading provides label,
+                            LocalFinishes provides onClose,
+                            LocalEditorRows provides rows,
+                        ) {
+                            content()
+                        }
                     }
                     if (hint != null) Text(hint, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
                 }
@@ -161,9 +246,44 @@ internal fun PreviewFieldEditor(
         val (x, y) = place(IntSize(panel.width, panel.height), target, room, gap)
         layout(constraints.maxWidth, constraints.maxHeight) { panel.place(x, y) }
     }
-    // Opening the editor, moving it on to another field, or clicking its field again puts the caret in its first control.
-    LaunchedEffect(editing.field, editing.opened) { runCatching { focus.requestFocus() } }
+    // Opening the editor, moving it on to another field, or clicking its field again puts the caret where it starts.
+    LaunchedEffect(editing.opened) {
+        val start = editing.start
+        rows.open((start as? EditStart.Row)?.name, focus)
+        if (start == EditStart.Last) {
+            var left = MOST_CONTROLS
+            while (left-- > 0 && tab.moves(moves, back = false)) Unit
+        }
+    }
 }
+
+/** Tab among an editor's controls. A click elsewhere takes the keyboard as always; only Tab is stopped at the ends. */
+private class TabStop {
+    private var tabbing = false
+    private var atEnd = false
+
+    /** Goes on the group of the controls. */
+    val edge = Modifier.focusProperties {
+        onExit = {
+            if (tabbing) {
+                atEnd = true
+                cancelFocusChange()
+            }
+        }
+    }
+
+    /** Moves the keyboard to the next control, or the one before when [back]; false at the last. */
+    fun moves(focus: FocusManager, back: Boolean): Boolean {
+        tabbing = true
+        atEnd = false
+        val moved = focus.moveFocus(if (back) FocusDirection.Previous else FocusDirection.Next)
+        tabbing = false
+        return moved && !atEnd
+    }
+}
+
+/** More controls than any editor on the card has. */
+private const val MOST_CONTROLS = 50
 
 /**
  * The choices for one field, as a menu at the field's box on the card ([box], in card units): what a type symbol, a
