@@ -12,6 +12,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -111,16 +112,8 @@ internal fun PicturePlaceSettings(place: PicturePlace, change: (property: String
 
     fun opacity(v: Double) = change("opacity") { it.copy(opacity = v) }
     SettingRow("Size", menu = backTo("100%") { scale(1.0) }) { SliderField(place.scale, ::scale, SCALES, unit = "%", shownScale = PERCENT) }
-    SettingRow("Across") {
-        NumberField(place.x * PERCENT, { v ->
-            change("x") { it.copy(x = v / PERCENT) }
-        }, Modifier.weight(1f), "%", decimals = 1, axis = Ditto.colors.axisX)
-    }
-    SettingRow("Down") {
-        NumberField(place.y * PERCENT, { v ->
-            change("y") { it.copy(y = v / PERCENT) }
-        }, Modifier.weight(1f), "%", decimals = 1, axis = Ditto.colors.axisY)
-    }
+    PlaceRow("Across", place.x, Ditto.colors.axisX) { v -> change("x") { it.copy(x = v) } }
+    PlaceRow("Down", place.y, Ditto.colors.axisY) { v -> change("y") { it.copy(y = v) } }
     SettingRow("Rotation", menu = backTo("0°") { rotation(0.0) }) { SliderField(place.rotation, ::rotation, TURNS, unit = "°") }
     SettingRow(
         "Opacity",
@@ -129,6 +122,14 @@ internal fun PicturePlaceSettings(place: PicturePlace, change: (property: String
         },
     ) { SliderField(place.opacity, ::opacity, 0.0..1.0, unit = "%", shownScale = PERCENT) }
     SwitchRow("Mirror", place.mirrored, { v -> change("mirrored") { it.copy(mirrored = v) } })
+}
+
+/** How far something is moved across or down the card, as a share of it, by the [name] of that way. */
+@Composable
+fun PlaceRow(name: String, value: Double, axis: Color, onChange: (Double) -> Unit) {
+    SettingRow(name, menu = backTo("0%") { onChange(0.0) }) {
+        NumberField(value * PERCENT, { onChange(it / PERCENT) }, PLACES, Modifier.weight(1f), "%", 1, axis = axis, soft = true)
+    }
 }
 
 /** How a picture is coloured, as [PictureColourSettings] edits it; the defaults leave it as it is. */
@@ -172,3 +173,6 @@ private const val PERCENT = 100.0
 private const val MOST_BLUR = 40.0
 private val SCALES = 0.1..4.0
 private val TURNS = -180.0..180.0
+
+// Dragging goes as far as the card is wide or high; a picture larger than the card can be typed further.
+private val PLACES = -100.0..100.0

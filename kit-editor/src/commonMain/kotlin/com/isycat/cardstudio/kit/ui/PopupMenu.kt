@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -22,6 +20,7 @@ import androidx.compose.ui.window.PopupProperties
 import com.isycat.compose.ditto.Floating
 import com.isycat.compose.ditto.FloatingContent
 import com.isycat.compose.ditto.LocalLayers
+import com.isycat.compose.ditto.ScrollColumn
 import com.isycat.compose.ditto.floating
 
 /**
@@ -47,10 +46,9 @@ internal fun PopupMenu(
     ) {
         layers.frame {
             FloatingContent {
-                Column(
-                    modifier.floating(Floating.Menu).heightIn(max = MOST).verticalScroll(rememberScrollState()).padding(PADDING),
-                    content = content,
-                )
+                ScrollColumn(modifier.floating(Floating.Menu).heightIn(max = MOST)) {
+                    Column(Modifier.padding(PADDING), content = content)
+                }
             }
         }
     }

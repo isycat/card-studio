@@ -66,21 +66,22 @@ fun PanelField(
 fun FieldNote(text: String, color: Color = Ditto.colors.onSurfaceVariant) = Text(text, color = color)
 
 /**
- * A number, typed, dragged sideways or stepped with the arrow keys, kept within [range], with [unit] after it. [axis] marks
- * its left edge, for a place across or down.
+ * A number, typed, dragged sideways or stepped with the arrow keys, that fills its field as far as it is along [range], with
+ * [unit] after it. [axis] marks its left edge, for a place across or down. Past a [soft] range it can still be typed.
  */
 @Composable
 fun NumberField(
     value: Double,
     onChange: (Double) -> Unit,
+    range: ClosedFloatingPointRange<Double>,
     modifier: Modifier = Modifier,
     unit: String? = null,
-    range: ClosedFloatingPointRange<Double> = -1e6..1e6,
     decimals: Int = 0,
     step: Double = 1.0,
     axis: Color = Color.Unspecified,
     steppers: Boolean = false,
-) = Number(value, onChange, modifier, unit, Limits(range.start, range.endInclusive, fills = false), decimals, step, axis, steppers)
+    soft: Boolean = false,
+) = Number(value, onChange, modifier, unit, Limits(range.start, range.endInclusive, soft), decimals, step, axis, steppers)
 
 /** A number in [range] that fills its field as far as it is along it, in [unit], shown [shownScale] times over: a 0-1 opacity as 0-100 %. */
 @Composable

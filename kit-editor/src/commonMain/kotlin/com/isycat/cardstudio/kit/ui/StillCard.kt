@@ -12,10 +12,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asComposeCanvas
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -25,14 +27,24 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.toOffset
+import androidx.compose.ui.unit.toRect
 import androidx.compose.ui.unit.toSize
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.Image
+import org.jetbrains.skia.Picture
+import org.jetbrains.skia.PictureRecorder
 import org.jetbrains.skia.SamplingMode
-import org.jetbrains.skia.Surface
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -97,18 +109,7 @@ internal class StillCard(private val thread: CoroutineDispatcher) {
     /** Keeps the pictures as the preview needs them, until cancelled. */
     suspend fun follow(wanted: () -> Wanted?) {
         snapshotFlow(wanted).conflate().collect { asked ->
-            if (asked == null) return@collect
-            val before = near
-            if (before?.shows(asked) != true) {
-                if (before?.look == asked.look && before.scale != asked.scale) {
-                    // A zoom under way: drawn once it rests.
-                    delay(REST)
-                    if (wanted()?.scale != asked.scale) return@collect
-                }
-                val new = withContext(thread) { asked.look.still(asked.scale, asked.look.around(asked)) }
-                near = new
-                before?.takeIf { it !== whole }?.image?.close()
-            }
+            if (asked == null || !drawNear(asked, wanted)) return@collect
             if (whole?.look != asked.look && wanted()?.look == asked.look) {
                 val new = withContext(thread) { asked.look.whole() }
                 val old = whole
@@ -122,6 +123,34 @@ internal class StillCard(private val thread: CoroutineDispatcher) {
             }
         }
     }
+
+    /** Draws what [asked] needs, and says whether that has come to rest, so that there is time for the rest of the card. */
+    private suspend fun drawNear(asked: Wanted, wanted: () -> Wanted?): Boolean {
+        val before = near
+        val edited = before != null && before.look != asked.look
+        if (before?.shows(asked) != true) {
+            // A zoom under way: drawn once it rests.
+            val zooming = before != null && before.look == asked.look && before.scale != asked.scale
+            if (zooming && !rests(asked, wanted)) return false
+            nearIs(withContext(thread) { asked.look.still(asked.scale, if (edited) asked.area else asked.look.around(asked)) })
+            // While an edit goes on, as a number is dragged, only what shows is drawn of each step.
+            if (edited && !rests(asked, wanted)) return false
+        }
+        val around = asked.look.around(asked)
+        // Only an edit leaves out what is round the preview.
+        if (near?.area == asked.area && asked.area != around) nearIs(withContext(thread) { asked.look.still(asked.scale, around) })
+        return true
+    }
+
+    private fun nearIs(new: Still) {
+        val before = near
+        near = new
+        before?.takeIf { it !== whole }?.image?.close()
+    }
+
+    /** Waits [REST], and says whether the preview still needs [asked] then; not to the end once it does not. */
+    private suspend fun rests(asked: Wanted, wanted: () -> Wanted?): Boolean =
+        withTimeoutOrNull(REST) { snapshotFlow(wanted).first { it != asked } } == null && wanted() == asked
 
     private fun PreviewScene.keys() = (drawings + hits?.fields.orEmpty().map { it.id }).distinct()
 
@@ -138,25 +167,58 @@ internal class StillCard(private val thread: CoroutineDispatcher) {
         ).intersect(card)
     }
 
-    private fun CardLook.whole(): Still {
+    private suspend fun CardLook.whole(): Still {
         near?.takeIf { it.look == this && it.area == cardArea(it.scale) }?.let { return it }
         val scale = sqrt(WHOLE_PIXELS / (scene.size.width * scene.size.height))
         return still(scale, cardArea(scale))
     }
 
-    private fun CardLook.still(scale: Float, area: IntRect): Still {
-        val surface = Surface.makeRasterN32Premul(area.width.coerceAtLeast(1), area.height.coerceAtLeast(1))
+    private suspend fun CardLook.still(scale: Float, area: IntRect): Still {
+        val size = IntSize(area.width.coerceAtLeast(1), area.height.coerceAtLeast(1))
+        val recorder = PictureRecorder()
+        val canvas = recorder.beginRecording(SkiaRect.makeWH(size.width.toFloat(), size.height.toFloat())).asComposeCanvas()
+        CanvasDrawScope().draw(Density(density), LayoutDirection.Ltr, canvas, area.size.toSize()) {
+            translate(-area.left.toFloat(), -area.top.toFloat()) {
+                drawGround(this, cardShape(scene.size.toRect(scale), scene.cornerShare))
+                withTransform({ scale(scale, scale, Offset.Zero) }) { draw(this) }
+            }
+        }
+        val picture = recorder.finishRecordingAsPicture()
         try {
-            CanvasDrawScope().draw(Density(density), LayoutDirection.Ltr, surface.canvas.asComposeCanvas(), area.size.toSize()) {
-                translate(-area.left.toFloat(), -area.top.toFloat()) {
-                    drawGround(this, cardShape(scene.size.toRect(scale), scene.cornerShare))
-                    withTransform({ scale(scale, scale, Offset.Zero) }) { draw(this) }
+            return Still(this, scale, area, painted(picture, size))
+        } finally {
+            picture.close()
+            recorder.close()
+        }
+    }
+
+    /** [picture] painted in bands, on as many threads as the computer has to spare. */
+    private suspend fun painted(picture: Picture, size: IntSize): Image {
+        val bitmap = Bitmap()
+        check(bitmap.allocN32Pixels(size.width, size.height)) { "no memory for ${size.width} by ${size.height} pixels" }
+        val bands = Channel<Int>(BANDS)
+        repeat(BANDS) { bands.trySend(it) }
+        bands.close()
+        coroutineScope {
+            repeat(THREADS) {
+                launch(Dispatchers.Default) {
+                    val canvas = Canvas(bitmap)
+                    for (band in bands) {
+                        val saved = canvas.save()
+                        val top = size.height * band / BANDS
+                        val foot = size.height * (band + 1) / BANDS
+                        canvas.clipRect(SkiaRect.makeLTRB(0f, top.toFloat(), size.width.toFloat(), foot.toFloat()))
+                        canvas.clear(0)
+                        canvas.drawPicture(picture)
+                        canvas.restoreToCount(saved)
+                    }
+                    canvas.close()
                 }
             }
-            return Still(this, scale, area, surface.makeImageSnapshot())
-        } finally {
-            surface.close()
         }
+        // Unchangeable, its pixels are the picture's: they are not copied.
+        bitmap.setImmutable()
+        return Image.makeFromBitmap(bitmap).also { bitmap.close() }
     }
 
     /** Frees the pictures, which are nothing to the garbage collector and much to the computer. */
@@ -174,7 +236,12 @@ internal class StillCard(private val thread: CoroutineDispatcher) {
         val at = IntOffset(origin.x.roundToInt(), origin.y.roundToInt())
         val pane = Rect(-at.x.toFloat(), -at.y.toFloat(), size.width - at.x, size.height - at.y)
         // While an edit is drawn, what is near is the newer of the two.
-        if (behind != null && behind !== sharp && sharp?.covers(pane, scale) != true) draw(behind, at, scale)
+        if (behind != null && behind !== sharp && sharp?.covers(pane, scale) != true) {
+            // Pictures at another scale take long to draw: nothing is drawn under the other one.
+            val times = scale / (sharp?.scale ?: scale)
+            val over = sharp?.area?.toRect()?.let { Rect(it.topLeft * times, it.size * times) }?.translate(at.toOffset()) ?: Rect.Zero
+            clipRect(over.left, over.top, over.right, over.bottom, ClipOp.Difference) { draw(behind, at, scale) }
+        }
         if (sharp == null) return@with
         if (sharp.scale != scale) return@with draw(sharp, at, scale)
         val corner = at + sharp.area.topLeft
@@ -222,6 +289,9 @@ internal class StillCard(private val thread: CoroutineDispatcher) {
 
         /** How long a zoom rests before the card is drawn at its scale. */
         val REST = 90.milliseconds
+
+        const val BANDS = 12
+        const val THREADS = 8
     }
 }
 

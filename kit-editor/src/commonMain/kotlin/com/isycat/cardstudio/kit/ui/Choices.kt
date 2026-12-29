@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
+import com.isycat.compose.ditto.Chip
 import com.isycat.compose.ditto.Choice
 import com.isycat.compose.ditto.Ditto
 import com.isycat.compose.ditto.DittoIcons
@@ -106,23 +107,6 @@ fun PrintLayersGroup(
 /** [tags] with [tag] switched on or off, in the order of [layerTags]. */
 fun toggled(tags: List<String>, tag: String, layerTags: List<String>): List<String> = layerTags.filter { (it == tag) != (it in tags) }
 
-/** A print layer tag that's on (filled, ticked) or off, pressed to switch. */
+/** A print layer tag that's on or off, pressed to switch. */
 @Composable
-fun TagToggle(tag: String, on: Boolean, onClick: () -> Unit) {
-    val colors = Ditto.colors
-    val ink = if (on) colors.onSecondaryContainer else colors.onSurfaceVariant
-    Row(
-        Modifier.widthIn(min = TAG_WIDTH).height(ControlHeight)
-            .pressable(ControlShape, role = Role.Checkbox, ground = if (on) colors.secondaryContainer else Ditto.raised, onClick = onClick)
-            .semantics { toggleableState = ToggleableState(on) },
-        Arrangement.spacedBy(TAG_GAP, Alignment.CenterHorizontally),
-        Alignment.CenterVertically,
-    ) {
-        if (on) Icon(DittoIcons.Check, null, size = TAG_TICK, tint = ink)
-        Text(tag, style = Ditto.type.label, color = ink)
-    }
-}
-
-private val TAG_WIDTH = 70.dp
-private val TAG_GAP = 4.dp
-private val TAG_TICK = 14.dp
+fun TagToggle(tag: String, on: Boolean, onClick: () -> Unit) = Chip(tag, on, { onClick() })

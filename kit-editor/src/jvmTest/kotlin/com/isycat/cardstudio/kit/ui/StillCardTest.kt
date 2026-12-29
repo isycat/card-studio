@@ -106,4 +106,23 @@ class StillCardTest {
         show(StillCard.Wanted(look(Scene(Color.Blue)), 1f, area))
         assertEquals(Color.Blue, shown(still, Offset.Zero, 1f))
     }
+
+    @Test
+    fun `an edit is drawn where it shows first, and all of it once it rests`() = following { still, show ->
+        val area = IntRect(0, 0, 60, 60)
+        show(StillCard.Wanted(look(Scene(Color.Red)), 1f, area))
+        val edited = look(Scene(Color.Blue))
+        show(StillCard.Wanted(edited, 1f, area))
+        val below = StillCard.Wanted(edited, 1f, IntRect(0, 140, 60, 200))
+        while (!still.ready(below)) delay(5)
+        assertEquals(Color.Blue, shown(still, Offset(0f, -140f), 1f))
+        // The picture is painted in parts: none is left out.
+        assertEquals(List(200) { Color.Blue }, column(still))
+    }
+
+    private fun column(still: StillCard): List<Color> {
+        val image = ImageBitmap(60, 200)
+        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(60f, 200f)) { still.draw(this, Offset.Zero, 1f) }
+        return image.toPixelMap().let { map -> List(200) { map[30, it] } }
+    }
 }
