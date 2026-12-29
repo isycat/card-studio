@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.KeyEvent
+import com.isycat.cardstudio.kit.platform.Received
 import com.isycat.cardstudio.kit.ui.PanelOrder
 import com.isycat.cardstudio.kit.ui.PartFields
 import com.isycat.cardstudio.kit.ui.PreviewView
@@ -34,7 +35,7 @@ abstract class CardSession<C : Any>(val context: DocumentContext, val prefs: Car
     abstract val fields: PartFields
 
     /** The panels, folded as they were left. */
-    internal val panels = order.places(prefs[CardPrefs.PANELS])
+    val panels = order.places(prefs[CardPrefs.PANELS])
 
     val view = PreviewView()
 
@@ -70,6 +71,14 @@ internal class CardTab<C : Any>(private val type: CardEditorType<C>, private val
         Command.PASTE -> session.actions.paste()
         Command.DELETE -> session.previewFocused && session.actions.deletePicked()
         else -> false
+    }
+
+    /** Pictures, which go on the card, but for while it asks for one. */
+    override val dropPatterns: List<String> get() = if (session.actions.choosing) emptyList() else type.pictureKinds.map { "*.$it" }
+
+    override fun dropped(files: List<FilePath>): Boolean {
+        session.actions.drop(Received(files = files))
+        return true
     }
 
     override fun keyLeft(event: KeyEvent): Boolean = session.cardKeys(event)

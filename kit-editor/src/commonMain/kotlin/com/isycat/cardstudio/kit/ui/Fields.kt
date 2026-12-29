@@ -32,6 +32,7 @@ fun PanelField(
     suggest: ((String) -> List<Suggestion>)? = null,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
+    val submit = onSubmit ?: LocalFinishes.current
     Field(
         value,
         onValueChange,
@@ -41,8 +42,8 @@ fun PanelField(
         suggest = suggest,
         live = true,
         onEnter = {
-            onSubmit?.invoke()
-            onSubmit != null
+            submit?.invoke()
+            submit != null
         },
         trail = trailing,
     )

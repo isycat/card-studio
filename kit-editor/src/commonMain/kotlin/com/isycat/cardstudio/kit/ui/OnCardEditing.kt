@@ -16,6 +16,14 @@ sealed interface OnCardEdit {
 
     /** Choices at the field, as a menu (a type symbol, a rarity mark). */
     class Menu(val options: List<PickOption<String?>>, val selected: String?, val onSelect: (String?) -> Unit) : OnCardEdit
+
+    companion object {
+        /** The hint of a [Panel] whose first field is one line: Enter there finishes it. */
+        const val ENTER_FINISHES = "Enter to finish"
+
+        /** The hint of a [Panel] whose first field has several lines, where Enter starts another line. */
+        const val ESCAPE_FINISHES = "Esc to finish"
+    }
 }
 
 /**
@@ -52,10 +60,10 @@ class OnCardEditing(private val document: CardDocument<*>, private val parts: Pa
         document.pick(part, field = if (parts.has(field)) field else part, focus = false)
     }
 
-    /** Closes the editor on the card and picks [part], as a click on something that isn't a field does. */
+    /** Closes the editor on the card and picks [part], as a click on something that isn't a field does: the card keeps the keyboard. */
     fun close(part: String?) {
         document.onCard.close()
-        document.pick(part)
+        document.pick(part, focus = false)
     }
 
     /** Tab in the editor: opens the next field printed on the card, or the one before when [back]. */

@@ -1,5 +1,6 @@
 package com.isycat.cardstudio.kit.ui
 
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.unit.dp
 import com.isycat.cardstudio.kit.ui.TestIcons.icons
 import com.isycat.cardstudio.kit.ui.TestIcons.markup
 import com.isycat.compose.ditto.PickGroup
@@ -58,6 +60,17 @@ class InlinePickerTest {
         setContent { SymbolTextField("", {}, icons, markup::parse, Modifier, picker = picker) }
         onNodeWithTag(INLINE_PICKER_TAG).assertDoesNotExist()
         onNodeWithContentDescription("Insert a symbol").assertExists()
+    }
+
+    @Test
+    fun `symbols that a narrow field has no room for are left out`() = runSkikoComposeUiTest {
+        var width by mutableStateOf(200.dp)
+        setContent { SymbolTextField("[g][P][g] and [P]", {}, icons, markup::parse, Modifier.width(width)) }
+        for (wide in 120 downTo 10 step 10) {
+            width = wide.dp
+            waitForIdle()
+            captureToImage()
+        }
     }
 
     @Test

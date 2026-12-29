@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,11 +32,11 @@ import com.isycat.compose.ditto.Field
 import com.isycat.compose.ditto.FieldButton
 import com.isycat.compose.ditto.FieldCaret
 import com.isycat.compose.ditto.InlineSymbol
-import com.isycat.compose.ditto.Menu
-import com.isycat.compose.ditto.MenuPart
 import com.isycat.compose.ditto.Pick
 import com.isycat.compose.ditto.PickGroup
 import com.isycat.compose.ditto.PickerGrid
+import com.isycat.compose.ditto.Popover
+import com.isycat.compose.ditto.Side
 import com.isycat.compose.ditto.Text
 import com.isycat.compose.ditto.TextArea
 
@@ -46,7 +47,8 @@ import com.isycat.compose.ditto.TextArea
  * [parse] finds the tokens (a game's markup, or its own reading of a typed field, as a mana cost written `2wu`), and
  * [printed] says how each other character shows (`x` as `×` in an amount). With a [picker], a button in the field offers
  * symbols to insert at the caret; with [pickerInline] they are laid out under the field instead. [suggest] offers words for
- * the one at the caret. Enter in one line calls [onSubmit], and leaving the field [onFocusLost].
+ * the one at the caret. Enter in one line calls [onSubmit], or without one closes the editor on the card it is in. Leaving the
+ * field calls [onFocusLost].
  */
 @Composable
 fun SymbolTextField(
@@ -65,6 +67,7 @@ fun SymbolTextField(
     onFocusLost: () -> Unit = {},
 ) {
     val name = LocalControlName.current
+    val submit = onSubmit ?: LocalFinishes.current
     val caret = remember { FieldCaret() }
     val symbols = remember(icons, parse) { { text: String -> inlineSymbols(text, icons, parse) } }
     val draw = remember(printed) { printed?.let(::Printed) ?: VisualTransformation.None }
@@ -84,8 +87,8 @@ fun SymbolTextField(
                 live = true,
                 draw = draw,
                 onEnter = {
-                    onSubmit?.invoke()
-                    onSubmit != null
+                    submit?.invoke()
+                    submit != null
                 },
                 trail = { if (picker != null && inline == null) SymbolButton(picker, caret) },
             )
@@ -177,15 +180,11 @@ private fun SymbolButton(picker: SymbolPicker, caret: FieldCaret) {
     Box {
         FieldButton(picker.icon, picker.label) { open = !open }
         if (open) {
-            Menu({ open = false }) {
-                listOf(
-                    MenuPart(width = PICKS_WIDTH) {
-                        SymbolGrid(picker, focused = true) {
-                            open = false
-                            caret.insert(it, picker.spaced)
-                        }
-                    },
-                )
+            Popover({ open = false }, Modifier.width(PICKS_WIDTH), side = Side.Left, clearOfPanel = true) {
+                SymbolGrid(picker, focused = true) {
+                    open = false
+                    caret.insert(it, picker.spaced)
+                }
             }
         }
     }

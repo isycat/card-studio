@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,10 +72,15 @@ class PreviewEditing {
     var bounds by mutableStateOf<Rect?>(null)
         internal set
 
+    /** How often one was opened: each time the keyboard goes to it, also where it was open already. */
+    internal var opened by mutableStateOf(0)
+        private set
+
     /** Opens [field]'s editor on the card, at [box] when it's printed in several places, or closes the open one with null. */
     fun edit(field: String?, box: Rect? = null) {
         if (field != this.field || box != this.box) bounds = null
         this.field = field
+        if (field != null) opened++
         this.box = box.takeIf { field != null }
     }
 
@@ -83,6 +89,9 @@ class PreviewEditing {
     /** Whether the editor covers [point] (in the preview's pixels), so the preview should leave the press alone. */
     fun holds(point: Offset): Boolean = field != null && bounds?.contains(point) == true
 }
+
+/** What Enter in a text field of one line does where the field names nothing of its own: it closes the editor on the card. Null in the panels. */
+internal val LocalFinishes = compositionLocalOf<(() -> Unit)?> { null }
 
 /**
  * The control that edits one field where it's printed: a small panel over the preview, pinned under the field's box
@@ -131,7 +140,7 @@ internal fun PreviewFieldEditor(
                     // The keyboard goes to the first control in it, not to the button in its heading.
                     Column(Modifier.focusRequester(focus).focusGroup(), Arrangement.spacedBy(Ditto.sizes.gap)) {
                         // A group of the panels shown here doesn't say its heading again under this one.
-                        CompositionLocalProvider(LocalHeading provides label) { content() }
+                        CompositionLocalProvider(LocalHeading provides label, LocalFinishes provides onClose) { content() }
                     }
                     if (hint != null) Text(hint, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
                 }
@@ -145,8 +154,8 @@ internal fun PreviewFieldEditor(
         val (x, y) = place(IntSize(panel.width, panel.height), target, room, gap)
         layout(constraints.maxWidth, constraints.maxHeight) { panel.place(x, y) }
     }
-    // Opening the editor, or moving it on to another field, puts the caret in its first control.
-    LaunchedEffect(editing.field) { runCatching { focus.requestFocus() } }
+    // Opening the editor, moving it on to another field, or clicking its field again puts the caret in its first control.
+    LaunchedEffect(editing.field, editing.opened) { runCatching { focus.requestFocus() } }
 }
 
 /**

@@ -18,6 +18,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -58,8 +59,11 @@ fun <C : Any, S : Any> CardEditorScreen(
     CompositionLocalProvider(LocalPartFields provides session.fields) {
         DialogLayer(modifier.fillMaxSize(), dialogs) {
             ReceivesTransfers(!session.actions.choosing, session.actions::drop, session.actions::paste, Modifier.fillMaxSize()) {
-                BoxWithConstraints(Modifier.fillMaxSize()) {
-                    Editor(session, card, panels, maxWidth, maxHeight, notice, bar)
+                val keyboard = remember { FocusRequester() }
+                ViewKeys(keyboard) {
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        Editor(session, card, panels, maxWidth, maxHeight, notice, bar, keyboard)
+                    }
                 }
             }
         }
@@ -75,6 +79,7 @@ private fun <C : Any, S : Any> BoxScope.Editor(
     height: Dp,
     notice: @Composable (Modifier) -> Unit,
     bar: List<ViewBarGroup>,
+    keyboard: FocusRequester,
 ) {
     val places = session.panels
     LaunchedEffect(session) { if (width < NARROW) places.hidden = true }
@@ -91,7 +96,7 @@ private fun <C : Any, S : Any> BoxScope.Editor(
             Rect((left + EDGE).toPx(), top, (width - right - EDGE).toPx(), (height - FOOT).toPx())
         }
     }
-    CardPreviewPane(session, card, Modifier.fillMaxSize())
+    CardPreviewPane(session, card, keyboard, Modifier.fillMaxSize())
     val noticed = Modifier.align(Alignment.TopCenter).padding(start = left, end = right, top = CHIPS)
     Box(noticed.onSizeChanged { noticeHeight = it.height }) { notice(Modifier) }
     LaidOutInTurn {

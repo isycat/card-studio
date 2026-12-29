@@ -139,7 +139,7 @@ fun interface PartDrag {
 
 /**
  * The card in its editor. Scroll zooms; middle-drag, or a drag that starts off the card, pans. Hovering a part outlines
- * it; clicking picks it and focuses its field. Dragging a picked picture moves it, and Alt+scroll resizes it.
+ * it; clicking picks it and scrolls to its field, which Enter then focuses. Dragging a picked picture moves it, and Alt+scroll resizes it.
  *
  * - [scenes]: the scenes to show; [preview] adapts the newest one.
  * - [layers]: the print layers, bottom first, of which the document's shown ones are drawn.
@@ -160,10 +160,15 @@ class CardView<C : Any, S : Any>(
     val preview: (S) -> PreviewScene,
 )
 
-/** [card] of [session], drawn over the whole editor and fitted in the view's room. */
+/** [card] of [session], drawn over the whole editor and fitted in the view's room. [focus] gives it the keyboard. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun <C : Any, S : Any> CardPreviewPane(session: CardSession<C>, card: CardView<C, S>, modifier: Modifier = Modifier) {
+internal fun <C : Any, S : Any> CardPreviewPane(
+    session: CardSession<C>,
+    card: CardView<C, S>,
+    focus: FocusRequester,
+    modifier: Modifier = Modifier,
+) {
     val document = session.editor
     val view = session.view
     val built = card.scenes.scene
@@ -173,7 +178,6 @@ internal fun <C : Any, S : Any> CardPreviewPane(session: CardSession<C>, card: C
     val colors = Ditto.colors
     var pointer by remember { mutableStateOf<Offset?>(null) }
     val now by rememberUpdatedState(card)
-    val focus = remember { FocusRequester() }
     LaunchedEffect(newest?.size) {
         val size = newest?.size ?: return@LaunchedEffect
         view.card = size
@@ -270,7 +274,7 @@ internal fun <C : Any, S : Any> CardPreviewPane(session: CardSession<C>, card: C
                             when {
                                 on != null && field != null && on.fields.edits(field.id) -> on.open(field.id, field.rect())
                                 on != null -> on.close(part?.key)
-                                else -> document.pick(part?.key)
+                                else -> document.pick(part?.key, focus = false)
                             }
                         }
                     }

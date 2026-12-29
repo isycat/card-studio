@@ -93,6 +93,16 @@ class CardActionsTest {
     }
 
     @Test
+    fun `the program hands the tab the pictures dropped on it`() {
+        val tab = checkNotNull(actions.tab)
+        val art = file("red.png", png)
+        assertTrue("*.png" in tab.dropPatterns, "${tab.dropPatterns}")
+        assertTrue(tab.dropped(listOf(art)))
+        settle()
+        assertEquals(listOf(TestFiles.pathFor(art)), card.card.art)
+    }
+
+    @Test
     fun `new cards open beside this one`() {
         actions.newCard()
         assertEquals(2, program.documents.size)
