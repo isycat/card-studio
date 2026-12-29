@@ -10,8 +10,8 @@ import toolkit.files.shown
 
 /**
  * Where a game's card frames are kept: in a folder that holds `assets` (the original frames), `assets-hq` (better ones,
- * read first) or both. It's the folder [chosen] in the editor, then the plugin's [own]; null in the browser, which reads
- * the frames from the site's packs. A folder of frames has [holds] in it, and the environment [variable] names one more,
+ * read first) or both. It's the folder [chosen] in the editor, then the plugin's [own]; null in the browser. A frame that
+ * neither has comes from the site's packs. A folder of frames has [holds] in it, and the environment [variable] names one more,
  * for working on the plugin.
  */
 class FramesFolder(private val own: FilePath?, private val holds: String, private val variable: String) {
@@ -20,10 +20,16 @@ class FramesFolder(private val own: FilePath?, private val holds: String, privat
 
     /** The folder chosen in the editor, or null. It's kept in a file of the plugin's own, as cards are printed without an editor too. */
     var chosen: FilePath?
-        get() = own?.let { fileInside(it, KEPT_IN) }?.decodeToString()?.trim()?.takeIf { it.isNotEmpty() }?.let(FilePath::of)
+        get() = own?.let {
+            fileInside(it, KEPT_IN)?.decodeToString() ?: chosenBefore(it)
+        }?.trim()?.takeIf { it.isNotEmpty() }?.let(FilePath::of)
         set(value) {
             own?.let { writeFile(it.resolve(KEPT_IN), value?.shown.orEmpty().encodeToByteArray()) }
         }
+
+    /** The folder chosen in the editor's first versions, which kept it in a Java properties file. */
+    private fun chosenBefore(own: FilePath): String? = fileInside(own, PREFERENCES)?.decodeToString()?.lineSequence()
+        ?.firstOrNull { it.startsWith(FOLDER_KEY) }?.removePrefix(FOLDER_KEY)?.replace(ESCAPED) { it.groupValues[1] }
 
     /** The folders the frames are read from, first first. */
     fun folders(): List<FilePath> = listOfNotNull(chosen, own).distinct().flatMap { listOf(it.resolve(HQ_FRAMES), it.resolve(FRAMES)) } +
@@ -37,5 +43,8 @@ class FramesFolder(private val own: FilePath?, private val holds: String, privat
         const val FRAMES = "assets"
         const val HQ_FRAMES = "assets-hq"
         private const val KEPT_IN = "frames-folder.txt"
+        private const val PREFERENCES = "preferences.properties"
+        private const val FOLDER_KEY = "dir.frames="
+        private val ESCAPED = Regex("""\\(.)""")
     }
 }

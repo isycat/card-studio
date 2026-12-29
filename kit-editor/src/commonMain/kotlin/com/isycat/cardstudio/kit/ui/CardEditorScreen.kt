@@ -1,6 +1,5 @@
 package com.isycat.cardstudio.kit.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -11,11 +10,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -27,6 +31,7 @@ import com.isycat.compose.ditto.Ditto
 import com.isycat.compose.ditto.Fact
 import com.isycat.compose.ditto.PanelSpec
 import com.isycat.compose.ditto.StatusLine
+import com.isycat.compose.ditto.Text
 import com.isycat.compose.ditto.ViewEye
 import kotlinx.coroutines.flow.drop
 
@@ -51,7 +56,7 @@ fun <C : Any, S : Any> CardEditorScreen(
     CompositionLocalProvider(LocalPartFields provides session.fields) {
         DialogLayer(modifier.fillMaxSize(), dialogs) {
             ReceivesTransfers(!session.actions.choosing, session.actions::drop, session.actions::paste, Modifier.fillMaxSize()) {
-                BoxWithConstraints(Modifier.fillMaxSize().background(PreviewBackground)) {
+                BoxWithConstraints(Modifier.fillMaxSize()) {
                     Editor(session, card, panels, maxWidth, maxHeight, notice, chips)
                 }
             }
@@ -74,15 +79,22 @@ private fun <C : Any, S : Any> BoxScope.Editor(
     val left = if (folds.hidden) 0.dp else EDGE + LEFT_COLUMN + BETWEEN
     val right = if (folds.hidden) 0.dp else EDGE + RIGHT_COLUMN + BETWEEN
     val density = LocalDensity.current
+    // What the notice takes of the card's room, so that it never lies over the card.
+    var noticeHeight by remember { mutableIntStateOf(0) }
     SideEffect {
         session.view.room = with(density) {
-            Rect((left + EDGE).toPx(), CHIPS.toPx(), (width - right - EDGE).toPx(), (height - FOOT).toPx())
+            val top = CHIPS.toPx() + if (noticeHeight == 0) 0f else noticeHeight + BETWEEN.toPx()
+            Rect((left + EDGE).toPx(), top, (width - right - EDGE).toPx(), (height - FOOT).toPx())
         }
     }
     CardPreviewPane(session, card, Modifier.fillMaxSize())
-    notice(Modifier.align(Alignment.TopCenter).padding(start = left, end = right, top = CHIPS))
+    val noticed = Modifier.align(Alignment.TopCenter).padding(start = left, end = right, top = CHIPS)
+    Box(noticed.onSizeChanged { noticeHeight = it.height }) { notice(Modifier) }
     LaidOutInTurn {
-        CardChips(session, card.layers(session.editor.shown), Modifier.padding(start = if (left == 0.dp) EDGE else left, top = EDGE), chips)
+        CardChips(session, card.layers(session.editor.shown), Modifier.padding(start = if (left == 0.dp) EDGE else left, top = EDGE)) {
+            chips()
+            framesLoading()?.let { Text(it, Modifier.padding(top = BETWEEN), Ditto.type.label, Ditto.colors.onSurfaceVariant) }
+        }
     }
     if (!folds.hidden) {
         val room = Modifier.padding(start = EDGE, top = EDGE, end = EDGE, bottom = FOOT)

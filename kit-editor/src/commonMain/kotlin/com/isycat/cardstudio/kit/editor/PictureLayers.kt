@@ -25,6 +25,15 @@ interface PictureLayers<C> : PicturePlaces<C> {
 
     /** [card] with picture [index] reading from [source], placed and coloured as before. */
     fun withSource(card: C, index: Int, source: String): C
+
+    /** Whether picture [index] is hidden: left out of the preview and every export. */
+    fun hidden(card: C, index: Int): Boolean
+
+    /** [card] with picture [index] hidden or shown; as it was where its pictures can't be ([canHide]). */
+    fun withHidden(card: C, index: Int, hidden: Boolean): C
+
+    /** Whether the game stores a hidden flag per picture; when false the Artwork list shows no eye button. */
+    val canHide: Boolean get() = false
 }
 
 /** A layered picture for a .psd or .afphoto export: its size in pixels and its parts, bottom first. */
@@ -67,9 +76,6 @@ abstract class PictureStack<C, L> : PictureLayers<C> {
 
     abstract fun coloured(layer: L, colour: PictureColour): L
 
-    /** Whether the game stores a hidden flag per picture; when false the Artwork list shows no eye button. */
-    open val canHide: Boolean get() = false
-
     /** Whether [layer] is hidden: left out of the preview and every export. */
     open fun hiddenOf(layer: L): Boolean = false
 
@@ -90,6 +96,10 @@ abstract class PictureStack<C, L> : PictureLayers<C> {
     final override fun moved(card: C, from: Int, to: Int): C = withLayers(card, layers(card).moved(from, to))
 
     final override fun withSource(card: C, index: Int, source: String): C = updated(card, index) { withSource(it, source) }
+
+    final override fun hidden(card: C, index: Int): Boolean = layers(card).getOrNull(index)?.let(::hiddenOf) == true
+
+    final override fun withHidden(card: C, index: Int, hidden: Boolean): C = updated(card, index) { withHidden(it, hidden) }
 
     final override fun placeOf(card: C, index: Int): PicturePlace? = layers(card).getOrNull(index)?.let(::placeOf)
 

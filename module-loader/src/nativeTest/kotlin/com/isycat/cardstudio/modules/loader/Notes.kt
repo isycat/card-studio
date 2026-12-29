@@ -1,20 +1,29 @@
 package com.isycat.cardstudio.modules.loader
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.isycat.cardstudio.cards.Card
 import com.isycat.cardstudio.cards.CardFileType
 import com.isycat.cardstudio.cards.CardLayer
 import com.isycat.cardstudio.cards.FileQuestions
 import com.isycat.compose.ditto.NoticeAction
+import com.isycat.compose.ditto.Text
 import com.isycat.editormodule.extension.DocumentContext
 import com.isycat.editormodule.extension.DocumentSnapshot
 import com.isycat.editormodule.extension.EditorDocument
@@ -27,6 +36,7 @@ import toolkit.files.FilePath
 import toolkit.files.FileStore
 import toolkit.ui.MenuItem
 import toolkit.ui.Notice
+import toolkit.ui.TextInput
 import toolkit.ui.model.DocumentHistory
 import toolkit.ui.model.HistoryStep
 
@@ -148,5 +158,23 @@ internal class NoteDocument(private val context: DocumentContext, file: FilePath
     }
 
     @Composable
-    override fun Content(modifier: Modifier) = Unit
+    override fun Content(modifier: Modifier) = NoteContent(modifier) { pressed += it }
+
+    companion object {
+        /** Where the last views were pressed. */
+        val pressed = ArrayList<Offset>()
+    }
+}
+
+/** Stripes a pixel wide and words: what shows any scaling of the picture. */
+@Composable
+internal fun NoteContent(modifier: Modifier, pressed: (Offset) -> Unit = {}) {
+    var written by remember { mutableStateOf("") }
+    Column(modifier.pointerInput(Unit) { detectTapGestures { pressed(it) } }) {
+        Canvas(Modifier.size(40.dp, 10.dp)) {
+            for (x in 0..<size.width.toInt() step 2) drawRect(Color.Red, Offset(x.toFloat(), 0f), Size(1f, size.height))
+        }
+        Text("Note")
+        TextInput(written, { written = it }, Modifier.size(60.dp, 24.dp))
+    }
 }

@@ -160,6 +160,12 @@ fun MarkupTextField(
         focusRequester.requestFocus()
     }
 
+    val menu = remember { TextMenu() }
+    val change = { changed: TextFieldValue ->
+        focusRequester.requestFocus()
+        update(changed)
+    }
+
     val inline = picker?.takeIf { pickerInline }
     val textField: @Composable (Modifier) -> Unit = { fieldModifier ->
         BasicTextField(
@@ -202,7 +208,8 @@ fun MarkupTextField(
                     edit != null
                 },
             decorationBox = { inner ->
-                Box(Modifier.onSizeChanged { fieldWidth = with(density) { it.width.toDp() } }) {
+                Box(menu.place().onSizeChanged { fieldWidth = with(density) { it.width.toDp() } }) {
+                    menu.Shown(field, change)
                     SuggestionMenu(offered, highlighted, fieldWidth, ::accept, { closedAt = field.text }) {
                         IconText(it.text, icons, parse, printed, maxLines = 2)
                     }
@@ -227,10 +234,10 @@ fun MarkupTextField(
         )
     }
     if (inline == null) {
-        textField(modifier)
+        WithTextMenu(menu) { textField(modifier) }
     } else {
         Column(modifier) {
-            textField(Modifier.fillMaxWidth())
+            WithTextMenu(menu) { textField(Modifier.fillMaxWidth()) }
             Box(Modifier.padding(top = 4.dp).testTag(INLINE_PICKER_TAG)) { inline.menu { insert(inline, it) } }
         }
     }

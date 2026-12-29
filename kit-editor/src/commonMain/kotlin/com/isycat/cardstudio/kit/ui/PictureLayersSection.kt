@@ -139,7 +139,17 @@ abstract class PicturePanels<C : Any, L>(
             { moved, to -> restack(moved.single(), to) },
             chosen = setOfNotNull(picked),
             gap = 2.dp,
-        ) { index -> layers.getOrNull(index)?.let { PictureRow(card, index, it, index == picked) } }
+        ) { index ->
+            layers.getOrNull(index)?.let {
+                PictureRow(
+                    stack.sourceOf(it),
+                    detail(card, index, it),
+                    stack.hiddenOf(it),
+                    index,
+                    index == picked,
+                )
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(Ditto.sizes.gap)) {
             AddButton("Add picture…", KitIcons.AddPicture) { actions.addPicture() }
             AddButtons()
@@ -153,24 +163,14 @@ abstract class PicturePanels<C : Any, L>(
     }
 
     @Composable
-    private fun PictureRow(card: C, index: Int, layer: L, picked: Boolean) {
-        val source = stack.sourceOf(layer)
+    private fun PictureRow(source: String, detail: String, hidden: Boolean, index: Int, picked: Boolean) {
         val interaction = remember { MutableInteractionSource() }
         val hovered by interaction.collectIsHoveredAsState()
         var menuOpen by remember { mutableStateOf(false) }
         val file = remember(source, store.version) { store.fileOf(source) }
         val missing by produceState(false, source, store.version) { value = store.missing(listOf(source)).isNotEmpty() }
-        val hidden = stack.hiddenOf(layer)
         val ink = if (picked) Ditto.colors.onPrimaryContainer else Ditto.colors.onSurface
-        val menu: () -> List<MenuEntry> = {
-            pictureFileMenu(
-                actions,
-                file,
-                store.canReload(source),
-                { actions.reloadPicture(source) },
-                { actions.replacePicture(index) },
-            )
-        }
+        val menu: () -> List<MenuEntry> = { pictureRowMenu(actions, document, stack, index) }
         ContextMenu(menu, Modifier.partArea("art:$index")) {
             Row(
                 Modifier.fillMaxWidth().height(ROW).hoverable(interaction)
@@ -187,7 +187,7 @@ abstract class PicturePanels<C : Any, L>(
                 Column(dim.weight(1f)) {
                     Tooltip(file?.shown ?: name(source)) { Text(name(source), color = ink) }
                     Text(
-                        if (missing) "File not found" else detail(card, index, layer),
+                        if (missing) "File not found" else detail,
                         style = Ditto.type.caption,
                         color = if (missing) Ditto.colors.error else Ditto.colors.onSurfaceVariant,
                     )

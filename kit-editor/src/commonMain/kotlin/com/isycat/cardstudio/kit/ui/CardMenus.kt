@@ -124,7 +124,7 @@ private fun takingIn(session: CardSession<*>): List<MenuItem> = listOf(
     MenuItem("Reload pictures", DittoIcons.Refresh, "Ctrl R", onClick = session.actions::reloadPictures),
 )
 
-private fun exports(session: CardSession<*>): List<MenuItem> {
+internal fun exports(session: CardSession<*>): List<MenuItem> {
     val actions = session.actions
     return listOf(
         MenuItem("Export PNG…", DittoIcons.Image, "Ctrl E", onClick = actions::exportPng),

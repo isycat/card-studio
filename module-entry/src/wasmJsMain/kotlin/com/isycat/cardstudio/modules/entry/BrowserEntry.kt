@@ -4,6 +4,7 @@
 package com.isycat.cardstudio.modules.entry
 
 import com.isycat.cardstudio.modules.Link
+import com.isycat.cardstudio.modules.ProgramService
 import com.isycat.editormodule.extension.EditorExtension
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,3 +39,6 @@ internal actual fun preferencesAt(place: String): Preferences = Preferences(plac
 
 /** A page's program has no directory. */
 internal actual fun readFonts(directory: FilePath, failed: (String, Exception) -> Unit) = Unit
+
+/** Compose uses the page's itself. */
+internal actual fun useClipboard(program: ProgramService) = Unit

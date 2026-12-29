@@ -29,7 +29,19 @@ interface ModuleService {
     /** The document of [file] (null: never saved) with the unsaved work kept in [copy]. */
     suspend fun recover(type: String, copy: String, file: String?): OpenedDocument?
 
-    /** The document's view, made in [parent] at [place] the first time: the id of its window, or of its element in a page. */
+    /**
+     * The document's view as pixels, at [size], once they are others than those of picture [after] (0: none yet). They are the
+     * module's memory, which the program reads before it asks again: until then nothing is drawn there. Not in a page.
+     */
+    suspend fun picture(document: Long, size: ViewSize, after: Long): ViewPicture
+
+    /** What the person did in the view drawn by [picture], in order. */
+    suspend fun input(document: Long, events: List<ViewInput>)
+
+    /** Whether the view drawn by [picture] has the keyboard. */
+    suspend fun focused(document: Long, focused: Boolean)
+
+    /** In a page: the id of the document's view, an element made in [parent] at [place] the first time. */
     suspend fun view(document: Long, parent: Long, place: ViewPlace): Long
 
     /** Whether the document's view is on the screen. */
@@ -82,7 +94,7 @@ interface ModuleService {
     suspend fun interfaceSize(size: Float)
 }
 
-/** Where a view stands in its parent: device pixels in a window, CSS pixels in a page. */
+/** Where a view stands in its page, in CSS pixels. */
 data class ViewPlace(val x: Int, val y: Int, val width: Int, val height: Int)
 
 /** A picture of a view: rows from the top, each pixel four bytes, blue, green, red and alpha, the colours multiplied by the alpha. */
@@ -173,7 +185,7 @@ class MenuFacts(
 
 object ModuleServiceCodec : ServiceCodec<ModuleService> {
     override val id = "com.isycat.cardstudio.modules.ModuleService"
-    override val version = 2
+    override val version = 3
 
     @Suppress("TooManyFunctions") // One for each call.
     override fun client(calls: ServiceCalls): ModuleService = object : ModuleService {
@@ -254,6 +266,19 @@ object ModuleServiceCodec : ServiceCodec<ModuleService> {
             int(action)
         }) {}
         override suspend fun interfaceSize(size: Float) = calls.call(21, { float(size) }) {}
+        override suspend fun picture(document: Long, size: ViewSize, after: Long) = calls.call(24, {
+            long(document)
+            size(size)
+            long(after)
+        }) { ViewPicture(long(), long(), int(), int()) }
+        override suspend fun input(document: Long, events: List<ViewInput>) = calls.call(25, {
+            long(document)
+            list(events) { input(it) }
+        }) {}
+        override suspend fun focused(document: Long, focused: Boolean) = calls.call(26, {
+            long(document)
+            boolean(focused)
+        }) {}
     }
 
     @Suppress("CyclomaticComplexMethod") // One branch for each call.
@@ -289,6 +314,14 @@ object ModuleServiceCodec : ServiceCodec<ModuleService> {
                     bytes(it.pixels)
                 }
             }
+            24 -> service.picture(long(), size(), long()).let {
+                reply.long(it.number)
+                reply.long(it.address)
+                reply.int(it.width)
+                reply.int(it.height)
+            }
+            25 -> service.input(long(), list { input() })
+            26 -> service.focused(long(), boolean())
             else -> error("the call $method is not known")
         }
     }

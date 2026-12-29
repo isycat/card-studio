@@ -12,37 +12,49 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.dp
 
-/**
- * The card on the preview at [view]'s zoom: its shadow, the see-through checkerboard under it (or [under], when one
- * layer is shown), and the card itself, which [draw] draws in card pixels ([cardSize]). Its corners are rounded by
- * [cornerShare] of its width.
- */
-fun DrawScope.drawPreviewCard(cardSize: Size, view: PreviewView, cornerShare: Float, under: Color?, draw: DrawScope.() -> Unit) {
-    val shape = view.cardShape(cardSize, cornerShare)
+/** The shadow of a card of [shape], where the card does not cover it. */
+internal fun DrawScope.drawCardShadow(shape: RoundRect) {
     val bounds = shape.boundingRect
     val corner = shape.topLeftCornerRadius
-    translate(0f, SHADOW_DROP) { drawRoundRect(Color.Black.copy(alpha = SHADOW_ALPHA), bounds.topLeft, bounds.size, corner) }
-    if (under != null) drawRoundRect(under, bounds.topLeft, bounds.size, corner) else drawSeeThrough(bounds, corner)
-    withTransform({
-        translate(view.origin.x, view.origin.y)
-        scale(view.scale, view.scale, Offset.Zero)
-    }) {
-        draw()
+    clipRect(top = bounds.bottom - corner.y) {
+        translate(0f, SHADOW_DROP) { drawRoundRect(Color.Black.copy(alpha = SHADOW_ALPHA), bounds.topLeft, bounds.size, corner) }
     }
 }
 
+/** A line round the outside of the card, so that a black border shows on a dark background. It covers none of the card. */
+internal fun DrawScope.drawCardEdge(shape: RoundRect, color: Color) {
+    val width = 1.dp.toPx()
+    val bounds = shape.boundingRect.inflate(width / 2)
+    val corner = shape.topLeftCornerRadius.let { CornerRadius(it.x + width / 2, it.y + width / 2) }
+    drawRoundRect(color.copy(alpha = EDGE_ALPHA), bounds.topLeft, bounds.size, corner, Stroke(width))
+}
+
+/** What is under a card of [shape]: the see-through checkerboard, or [under], when one layer is shown. */
+internal fun DrawScope.drawCardGround(shape: RoundRect, under: Color?) {
+    val bounds = shape.boundingRect
+    val corner = shape.topLeftCornerRadius
+    if (under != null) drawRoundRect(under, bounds.topLeft, bounds.size, corner) else drawSeeThrough(bounds, corner)
+}
+
+/** The shape of a card of [size], its corners rounded by [cornerShare] of its width. */
+internal fun cardShape(size: Rect, cornerShare: Float) = RoundRect(size, CornerRadius(size.width * cornerShare))
+
+/** Draws with [draw] in card pixels, where [view] shows the card. */
+internal fun DrawScope.onCard(view: PreviewView, draw: DrawScope.() -> Unit) = withTransform({
+    translate(view.origin.x, view.origin.y)
+    scale(view.scale, view.scale, Offset.Zero)
+}, draw)
+
 /**
  * The card's shape on the preview at [view]'s zoom: its box on screen, its corners rounded by [cornerShare] of its width
- * ([cardSize] is in card pixels). It's where [drawPreviewCard] draws the card, and what keeps outlines on it.
+ * ([cardSize] is in card pixels). It's where the preview draws the card, and what keeps outlines on it.
  */
-fun PreviewView.cardShape(cardSize: Size, cornerShare: Float): RoundRect {
-    val bounds = toScreen(Rect(Offset.Zero, cardSize))
-    return RoundRect(bounds, CornerRadius(bounds.width * cornerShare))
-}
+fun PreviewView.cardShape(cardSize: Size, cornerShare: Float): RoundRect = cardShape(toScreen(Rect(Offset.Zero, cardSize)), cornerShare)
 
 /**
  * The outline round a part of the card on the preview, just outside [rect]: solid for the picked one, [dashed] for the
@@ -116,6 +128,7 @@ private val SEE_THROUGH_DARK = Color(0xFF2E2E33)
 private val SEE_THROUGH_CELL = 8.dp
 private const val SHADOW_DROP = 6f
 private const val SHADOW_ALPHA = 0.25f
+private const val EDGE_ALPHA = 0.2f
 private const val OUTLINE_PAD = 4f
 private const val HOVER_STROKE = 1.5f
 private const val PICKED_STROKE = 2.5f

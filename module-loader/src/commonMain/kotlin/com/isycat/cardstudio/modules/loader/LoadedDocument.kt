@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -73,10 +74,13 @@ internal class LoadedDocument private constructor(
     /** Its view in the program, once it was shown: the platform's own ([LoadedView]). */
     var view: Any? = null
 
-    /** Whether its tab is in front, read as the view is hidden. */
+    /** What is drawn behind it ([LoadedModule.background]). */
+    var background: @Composable (Modifier) -> Modifier = { it }
+
+    /** In a page: whether its tab is in front, read as the view is hidden. */
     var inFront = false
 
-    /** A picture of the view, shown while the view itself is hidden under something of the program's. */
+    /** In a page: a picture of the view, shown while the view itself is hidden under something of the program's. */
     var still by mutableStateOf<ImageBitmap?>(null)
 
     private var hidden = false
@@ -101,6 +105,14 @@ internal class LoadedDocument private constructor(
         val info = ImageInfo(width, height, ColorType.BGRA_8888, ColorAlphaType.PREMUL)
         return Image.makeRaster(info, pixels, info.minRowBytes).toComposeImageBitmap()
     }
+
+    /** The pointer's shape over the view, and whether a field in it is typed in, as the module told last. */
+    var pointer by mutableStateOf("default")
+    var typing by mutableStateOf(false)
+
+    /** How often the program gave the view the keyboard. */
+    var keyboardAsked by mutableIntStateOf(0)
+        private set
 
     private val ends = ArrayList<() -> Unit>()
 
@@ -231,6 +243,7 @@ internal class LoadedDocument private constructor(
     }
 
     override fun takeKeyboard() {
+        keyboardAsked++
         ask { focus(it) }
     }
 
@@ -239,7 +252,7 @@ internal class LoadedDocument private constructor(
         val chosen = LocalInterfaceSize.current
         LaunchedEffect(chosen) { answer { interfaceSize(chosen) } }
         // The view gives up the top of its place to a notice: its foot is always where the place's is.
-        Box(modifier.drawBehind { still?.let { drawImage(it, Offset(0f, size.height - it.height)) } }) {
+        Box(background(modifier).drawBehind { still?.let { drawImage(it, Offset(0f, size.height - it.height)) } }) {
             LoadedView(this@LoadedDocument, Modifier.fillMaxSize())
         }
     }
@@ -262,7 +275,7 @@ internal class LoadedDocument private constructor(
     }
 }
 
-/** The view of [document], which the module draws itself, over the place [modifier] gives it. */
+/** The view of [document], which the module draws itself, in the place [modifier] gives it. */
 @Composable
 internal expect fun LoadedView(document: LoadedDocument, modifier: Modifier)
 

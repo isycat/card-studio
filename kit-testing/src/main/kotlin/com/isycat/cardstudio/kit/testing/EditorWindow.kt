@@ -12,6 +12,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import com.isycat.cardstudio.kit.card.CardHitMap
@@ -56,6 +57,13 @@ class EditorWindow<C : Any, S : Any> internal constructor(
             press()
             release()
         }
+        waitForIdle()
+    }
+
+    /** Presses the right button on the middle of [field] as it's printed on the card. */
+    fun rightClickOnCard(field: String) {
+        val at = placeOf(field)
+        onNodeWithTag(PREVIEW_TAG).performMouseInput { rightClick(at) }
         waitForIdle()
     }
 

@@ -32,7 +32,7 @@ kotlin {
         }
     }
 
-    // Linux and Windows show a module's documents in a child window, which macOS's Compose windows are not built for yet.
+    // What Compose's windows of Linux and Windows share.
     @OptIn(org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi::class)
     applyDefaultHierarchyTemplate {
         common {

@@ -18,11 +18,15 @@ import com.isycat.cardstudio.modules.ModuleService
 import com.isycat.cardstudio.modules.ModuleServiceCodec
 import com.isycat.cardstudio.modules.OpenedDocument
 import com.isycat.cardstudio.modules.ProgramFacts
+import com.isycat.cardstudio.modules.ProgramService
 import com.isycat.cardstudio.modules.ProgramServiceCodec
 import com.isycat.cardstudio.modules.SavedFilesCodec
 import com.isycat.cardstudio.modules.Still
 import com.isycat.cardstudio.modules.TypeFacts
+import com.isycat.cardstudio.modules.ViewInput
+import com.isycat.cardstudio.modules.ViewPicture
 import com.isycat.cardstudio.modules.ViewPlace
+import com.isycat.cardstudio.modules.ViewSize
 import com.isycat.editormodule.Command
 import com.isycat.editormodule.extension.DocumentSnapshot
 import com.isycat.editormodule.extension.EditorDocument
@@ -73,6 +77,7 @@ private class ServedModule(private val link: Link, private val scope: CoroutineS
         Product.start(program.product, program.company)
         program.directory?.let { readFonts(FilePath.of(it)) { file, problem -> missing += file to problem } }
         tellSnapshotChanges(scope)
+        useClipboard(this.program)
         extension.install(InstalledTypes(extension.id, types))
         return ModuleFacts(
             extension.id,
@@ -101,6 +106,12 @@ private class ServedModule(private val link: Link, private val scope: CoroutineS
 
     private suspend fun opened(read: suspend () -> EditorDocument?): OpenedDocument? =
         withContext(Dispatchers.Default) { read() }?.let { documents.served(it).opened() }
+
+    override suspend fun picture(document: Long, size: ViewSize, after: Long): ViewPicture = document(document).picture(size, after)
+
+    override suspend fun input(document: Long, events: List<ViewInput>) = document(document).input(events)
+
+    override suspend fun focused(document: Long, focused: Boolean) = document(document).focused(focused)
 
     override suspend fun view(document: Long, parent: Long, place: ViewPlace): Long = document(document).view(parent, place)
 
@@ -212,3 +223,6 @@ private class ServedModule(private val link: Link, private val scope: CoroutineS
 
 /** The size the person gave the program's interface. */
 internal var interfaceSize by mutableFloatStateOf(1f)
+
+/** Has the module copy and paste through [program], which has the window that owns the clipboard. */
+internal expect fun useClipboard(program: ProgramService)

@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.window.ComposeViewport
 import com.isycat.cardstudio.modules.ViewPlace
+import kotlinx.coroutines.CoroutineScope
 import org.w3c.dom.HTMLElement
 import toolkit.appshell.keys.KeyChord
 
@@ -18,6 +19,9 @@ private val spare = ArrayList<ModuleElement>()
 
 internal actual fun moduleView(parent: Long, place: ViewPlace, content: @Composable () -> Unit): ModuleView =
     spare.removeLastOrNull()?.also { it.shows(content) } ?: ModuleElement(content)
+
+internal actual fun drawnView(scope: CoroutineScope, pointer: (String) -> Unit, content: @Composable () -> Unit): DrawnView =
+    throw UnsupportedOperationException("a page shows a view as an element")
 
 /** An element of the page's, over the program's own, which places it and shows it. */
 private class ModuleElement(content: @Composable () -> Unit) : ModuleView {
@@ -40,9 +44,9 @@ private class ModuleElement(content: @Composable () -> Unit) : ModuleView {
     override fun focus() = focusIn(element)
 
     /** The program hears the key's own event, once Compose is done with it (module-loader). */
-    override fun leaves(key: KeyChord, tell: (KeyChord) -> Unit): Boolean {
+    override fun leaves(key: KeyChord): Boolean {
         leave(element)
-        return false
+        return true
     }
 
     override fun close() {

@@ -45,6 +45,20 @@ interface ProgramService {
 
     suspend fun putAway(notice: Long)
 
+    /** The shape the pointer has over the view of [document], by the name of a system's pointer, and whether a field there is typed in. */
+    suspend fun viewed(document: Long, pointer: String, typing: Boolean)
+
+    // The clipboard is the program's: a module has no window to own one.
+
+    suspend fun clipboardText(): String?
+
+    suspend fun setClipboardText(text: String?)
+
+    suspend fun clipboardFiles(): List<String>
+
+    /** Puts [files] on the clipboard, with [text] for a program that takes no files. */
+    suspend fun setClipboardFiles(files: List<String>, text: String?)
+
     /** A line for the program's log, [level] by its name in Log.Level. */
     suspend fun log(level: String, line: String, detail: String?)
 }
@@ -53,7 +67,7 @@ class NoticeFacts(val id: Long, val text: String, val about: String, val tone: S
 
 object ProgramServiceCodec : ServiceCodec<ProgramService> {
     override val id = "com.isycat.cardstudio.modules.ProgramService"
-    override val version = 1
+    override val version = 2
 
     @Suppress("TooManyFunctions") // One for each call.
     override fun client(calls: ServiceCalls): ProgramService = object : ProgramService {
@@ -87,6 +101,18 @@ object ProgramServiceCodec : ServiceCodec<ProgramService> {
             string(line)
             text(detail)
         }) {}
+        override suspend fun viewed(document: Long, pointer: String, typing: Boolean) = calls.call(14, {
+            long(document)
+            string(pointer)
+            boolean(typing)
+        }) {}
+        override suspend fun clipboardText() = calls.call(15, {}) { text() }
+        override suspend fun setClipboardText(text: String?) = calls.call(16, { text(text) }) {}
+        override suspend fun clipboardFiles() = calls.call(17, {}) { texts() }
+        override suspend fun setClipboardFiles(files: List<String>, text: String?) = calls.call(18, {
+            texts(files)
+            text(text)
+        }) {}
     }
 
     @Suppress("CyclomaticComplexMethod") // One branch for each call.
@@ -106,6 +132,11 @@ object ProgramServiceCodec : ServiceCodec<ProgramService> {
             11 -> service.tell(notice(), maybe { long() })
             12 -> service.putAway(long())
             13 -> service.log(string(), string(), text())
+            14 -> service.viewed(long(), string(), boolean())
+            15 -> reply.text(service.clipboardText())
+            16 -> service.setClipboardText(text())
+            17 -> reply.texts(service.clipboardFiles())
+            18 -> service.setClipboardFiles(texts(), text())
             else -> error("the call $method is not known")
         }
     }

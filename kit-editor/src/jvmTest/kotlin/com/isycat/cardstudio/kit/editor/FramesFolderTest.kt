@@ -42,4 +42,13 @@ class FramesFolderTest {
         File(dir, "repo/assets-hq/frames").mkdirs()
         assertTrue(folder().holdsFrames(repo, systemFiles))
     }
+
+    @Test
+    fun `the folder chosen in an earlier version still holds, until another is chosen`() {
+        File(dir, "own").mkdirs()
+        File(dir, "own/preferences.properties").writeText("#kept\ndir.frames=D\\:\\\\cards\\\\frames\nzoom=2\n")
+        assertEquals("D:\\cards\\frames", folder().chosen?.text?.replace('/', '\\'))
+        folder().chosen = repo
+        assertEquals(repo, folder().chosen)
+    }
 }

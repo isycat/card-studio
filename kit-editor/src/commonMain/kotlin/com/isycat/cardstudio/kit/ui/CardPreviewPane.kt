@@ -26,9 +26,11 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -38,12 +40,16 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.isAltPressed
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import com.isycat.cardstudio.kit.card.CardHitMap
@@ -51,6 +57,8 @@ import com.isycat.cardstudio.kit.editor.CardDocument
 import com.isycat.cardstudio.kit.editor.CardSession
 import com.isycat.cardstudio.kit.editor.PictureLayers
 import com.isycat.cardstudio.kit.editor.SceneBuilder
+import com.isycat.cardstudio.kit.platform.oneThread
+import com.isycat.compose.ditto.ContextMenu
 import com.isycat.compose.ditto.Ditto
 import com.isycat.compose.ditto.Text
 import kotlin.math.pow
@@ -164,10 +172,9 @@ internal fun <C : Any, S : Any> CardPreviewPane(session: CardSession<C>, card: C
     val built = card.scenes.scene
     val newest = remember(built) { built?.let(card.preview) }
     val firsts = rememberFirstDrawings(newest)
-    val scene = firsts.of(newest)
+    val first = firsts.of(newest)
     val colors = Ditto.colors
     var pointer by remember { mutableStateOf<Offset?>(null) }
-    val current by rememberUpdatedState(scene)
     val now by rememberUpdatedState(card)
     val focus = remember { FocusRequester() }
     LaunchedEffect(newest?.size) {
@@ -177,105 +184,131 @@ internal fun <C : Any, S : Any> CardPreviewPane(session: CardSession<C>, card: C
     }
     val layers = card.layers(document.shown)
     val shown = document.shownLayers.within(layers)
+    var pane by remember { mutableStateOf(IntSize.Zero) }
+    // The browser's one thread is where the graphics card draws, which draws the card itself in time.
+    val look = first?.let { CardLook(it, shown, layers, colors.surfaceHighest.takeIf { !shown.cardOnly }, LocalDensity.current.density) }
+    val still = if (oneThread) null else rememberStillCard(card.scenes.dispatcher, look, view, pane)
+    val scene = first?.let { still?.measured(it) ?: it }
+    val current by rememberUpdatedState(scene)
     val hoverAt = pointer?.let(view::toCard)
     val hoveredPart = hoverAt?.let { scene?.partAt(it) }
     val hoveredField = hoverAt?.let { scene?.fieldAt(it, hoveredPart) }
 
-    Box(
-        modifier
-            .testTag(PREVIEW_TAG)
-            .clipToBounds()
-            .background(PreviewBackground)
-            .focusRequester(focus)
-            .onFocusChanged { session.previewFocused = it.isFocused }
-            .focusable()
-            .onKeyEvent { event ->
-                event.type == KeyEventType.KeyDown && (now.onKey(event) || paneKey(event.key, document, session.actions::deletePicked))
-            }
-            .mouseHover { pointer = it?.takeUnless(document.onCard::holds) }
-            // A field under the pointer is a click away from being edited.
-            .pointerHoverIcon(if (hoveredField != null) PointerIcon.Hand else PointerIcon.Default)
-            .onPointerEvent(PointerEventType.Scroll) { event ->
-                val change = event.changes.first()
-                // Wheel notches, not browser pixels.
-                val steps = event.wheelNotches()
-                val art = pictureIndex(document.picked)
-                if (event.keyboardModifiers.isAltPressed && art != null) {
-                    document.scalePicture(now.pictures, art, PICTURE_WHEEL_STEP.pow(-steps.toDouble()))
-                } else {
-                    view.zoom(PreviewView.WHEEL_STEP.pow(-steps), change.position)
+    // Where the right button was pressed last: the pointer has left the card for the menu by the time that opens.
+    var pressed by remember { mutableStateOf(Offset.Zero) }
+    val menu = {
+        val field = current?.let { it.fieldAt(pressed, it.partAt(pressed)) }
+        cardMenu(session, card, field, if (field == null) current?.pictureAt(pressed, card.pictures.count(document.shown)) else null)
+    }
+    ContextMenu(menu, modifier) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .testTag(PREVIEW_TAG)
+                .onSizeChanged { pane = it }
+                .clipToBounds()
+                .focusRequester(focus)
+                .onFocusChanged { session.previewFocused = it.isFocused }
+                .focusable()
+                .onKeyEvent { event ->
+                    event.type == KeyEventType.KeyDown && (now.onKey(event) || paneKey(event.key, document, session.actions::deletePicked))
                 }
-            }.pinchToZoom(view)
-            .middleDragPans(view)
-            .pointerInput(view) {
-                // A click picks the part under it. A drag moves the picked picture, or pans if it starts elsewhere.
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    if (!currentEvent.isPress) return@awaitEachGesture
-                    // Presses on the editor on the card are the editor's.
-                    if (document.onCard.holds(down.position)) return@awaitEachGesture
-                    focus.requestFocus()
-                    val at = view.toCard(down.position)
-                    val part = current?.partAt(at)
-                    val picked = document.picked
-                    val pickedArt = pictureIndex(picked)
-                    val onPickedArt = pickedArt != null && current?.boundsOf("art:$pickedArt")?.contains(at) == true
-                    val ownDrag = if (onPickedArt || picked == null) null else now.partDrag?.start(picked, at)
-                    var moved = false
-                    drag(down.id) { change ->
-                        val delta = change.position - change.previousPosition
-                        if (!moved && (change.position - down.position).getDistance() < viewConfiguration.touchSlop) return@drag
-                        moved = true
-                        change.consume()
-                        when {
-                            onPickedArt -> current?.size?.let { document.movePicture(now.pictures, pickedArt, delta / view.scale, it) }
-                            // Measured from the drag start so that slow drags don't lose sub-pixel steps.
-                            ownDrag != null -> ownDrag((change.position - down.position) / view.scale)
-                            else -> view.pan(delta)
+                .mouseHover { pointer = it?.takeUnless(document.onCard::holds) }
+                // A field under the pointer is a click away from being edited.
+                .pointerHoverIcon(if (hoveredField != null) PointerIcon.Hand else PointerIcon.Default)
+                .onPointerEvent(PointerEventType.Press) { event ->
+                    // A right press picks the picture its menu is for.
+                    val at = event.changes.first().position
+                    if (!event.buttons.isSecondaryPressed || document.onCard.holds(at)) return@onPointerEvent
+                    pressed = view.toCard(at)
+                    val on = current ?: return@onPointerEvent
+                    if (on.fieldAt(pressed, on.partAt(pressed)) != null) return@onPointerEvent
+                    on.pictureAt(pressed, now.pictures.count(document.shown))?.let { document.pick("art:$it") }
+                }
+                .onPointerEvent(PointerEventType.Scroll) { event ->
+                    val change = event.changes.first()
+                    // Wheel notches, not browser pixels.
+                    val steps = event.wheelNotches()
+                    val art = pictureIndex(document.picked)
+                    if (event.keyboardModifiers.isAltPressed && art != null) {
+                        document.scalePicture(now.pictures, art, PICTURE_WHEEL_STEP.pow(-steps.toDouble()))
+                    } else {
+                        view.zoom(PreviewView.WHEEL_STEP.pow(-steps), change.position)
+                    }
+                }.pinchToZoom(view)
+                .middleDragPans(view)
+                .pointerInput(view) {
+                    // A click picks the part under it. A drag moves the picked picture, or pans if it starts elsewhere.
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        if (!currentEvent.isPress) return@awaitEachGesture
+                        // Presses on the editor on the card are the editor's.
+                        if (document.onCard.holds(down.position)) return@awaitEachGesture
+                        focus.requestFocus()
+                        val at = view.toCard(down.position)
+                        val part = current?.partAt(at)
+                        val picked = document.picked
+                        val pickedArt = pictureIndex(picked)
+                        val onPickedArt = pickedArt != null && current?.boundsOf("art:$pickedArt")?.contains(at) == true
+                        val ownDrag = if (onPickedArt || picked == null) null else now.partDrag?.start(picked, at)
+                        var moved = false
+                        drag(down.id) { change ->
+                            val delta = change.position - change.previousPosition
+                            if (!moved && (change.position - down.position).getDistance() < viewConfiguration.touchSlop) return@drag
+                            moved = true
+                            change.consume()
+                            when {
+                                onPickedArt -> current?.size?.let { document.movePicture(now.pictures, pickedArt, delta / view.scale, it) }
+                                // Measured from the drag start so that slow drags don't lose sub-pixel steps.
+                                ownDrag != null -> ownDrag((change.position - down.position) / view.scale)
+                                else -> view.pan(delta)
+                            }
+                        }
+                        if (moved && onPickedArt) session.sayMoved(now.pictures, pickedArt)
+                        if (!moved && !view.pinched) {
+                            val field = current?.fieldAt(at, part)
+                            val on = now.onCard
+                            when {
+                                on != null && field != null && on.fields.edits(field.id) -> on.open(field.id, field.rect())
+                                on != null -> on.close(part?.key)
+                                else -> document.pick(part?.key)
+                            }
                         }
                     }
-                    if (moved && onPickedArt) session.sayMoved(now.pictures, pickedArt)
-                    if (!moved && !view.pinched) {
-                        val field = current?.fieldAt(at, part)
-                        val on = now.onCard
-                        when {
-                            on != null && field != null && on.fields.edits(field.id) -> on.open(field.id, field.rect())
-                            on != null -> on.close(part?.key)
-                            else -> document.pick(part?.key)
-                        }
+                },
+        ) {
+            firsts.hidden?.let { part ->
+                // Drawn, and wiped before it shows.
+                Canvas(Modifier.fillMaxSize().graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)) {
+                    onCard(view) { part.draw(this) }
+                    drawRect(Color.Black, blendMode = BlendMode.Clear)
+                }
+            }
+            if (scene != null) {
+                // The field being edited is outlined where it's printed; otherwise whatever is picked.
+                val edited = document.onCard
+                val editedAt = edited.field?.let { f -> edited.box?.let { scene.printedBoxAt(f, it) } }
+                val outlined = editedAt ?: (edited.field ?: document.picked)?.let { scene.printedBox(it) }
+                Canvas(Modifier.fillMaxSize()) {
+                    val shape = view.cardShape(scene.size, scene.cornerShare)
+                    drawCardShadow(shape)
+                    if (still != null) {
+                        still.draw(this, view.origin, view.scale)
+                    } else {
+                        look?.drawGround(this, shape)
+                        onCard(view) { look?.draw(this) }
+                    }
+                    drawCardEdge(shape, colors.onSurface)
+                    outlined?.let { drawPartOutline(view.toScreen(it), colors.primary, dashed = false, shape) }
+                    val hoverBox = hoveredField?.let { scene.printedBoxAt(it) } ?: hoveredPart?.bounds
+                    if (hoverBox != null && hoverBox != outlined) {
+                        drawPartOutline(view.toScreen(hoverBox), colors.onSurface.copy(alpha = HOVER_ALPHA), dashed = true, shape)
                     }
                 }
-            },
-    ) {
-        firsts.hidden?.let { part ->
-            Canvas(Modifier.fillMaxSize()) {
-                withTransform({
-                    translate(view.origin.x, view.origin.y)
-                    scale(view.scale, view.scale, Offset.Zero)
-                }) { part.draw(this) }
-                drawRect(PreviewBackground)
+                val name = document.picked?.takeIf { edited.field == null }?.let(scene::nameOf)
+                if (name != null && outlined != null) PartTag(name, view.toScreen(outlined), view.room.top)
+                card.onCard?.let { OnCardEditor(it, document, view, scene, focus) }
             }
-        }
-        if (scene != null) {
-            // The field being edited is outlined where it's printed; otherwise whatever is picked.
-            val edited = document.onCard
-            val editedAt = edited.field?.let { f -> edited.box?.let { scene.printedBoxAt(f, it) } }
-            val outlined = editedAt ?: (edited.field ?: document.picked)?.let { scene.printedBox(it) }
-            Canvas(Modifier.fillMaxSize()) {
-                drawPreviewCard(scene.size, view, scene.cornerShare, colors.surfaceHighest.takeIf { !shown.cardOnly }) {
-                    if (shown.card) scene.draw(this, null)
-                    shown.shownOf(layers).forEach { tag -> scene.draw(this, tag) }
-                }
-                val shape = view.cardShape(scene.size, scene.cornerShare)
-                outlined?.let { drawPartOutline(view.toScreen(it), colors.primary, dashed = false, shape) }
-                val hoverBox = hoveredField?.let { scene.printedBoxAt(it) } ?: hoveredPart?.bounds
-                if (hoverBox != null && hoverBox != outlined) {
-                    drawPartOutline(view.toScreen(hoverBox), colors.onSurface.copy(alpha = HOVER_ALPHA), dashed = true, shape)
-                }
-            }
-            val name = document.picked?.takeIf { edited.field == null }?.let(scene::nameOf)
-            if (name != null && outlined != null) PartTag(name, view.toScreen(outlined), view.room.top)
-            card.onCard?.let { OnCardEditor(it, document, view, scene, focus) }
         }
     }
 }
@@ -325,6 +358,10 @@ internal fun PreviewScene.fieldAt(at: Offset, part: PreviewPart?): CardHitMap.Fi
     part == null || pictureIndex(part.key) == null || field.area <= part.bounds.width * part.bounds.height
 }
 
+/** The topmost of the card's [count] pictures under [at], in card units, also where the frame lies over it. */
+private fun PreviewScene.pictureAt(at: Offset, count: Int): Int? =
+    (count - 1 downTo 0).firstOrNull { boundsOf("art:$it")?.contains(at) == true }
+
 /**
  * Delete removes the picked picture, Enter focuses the picked part's field, and Escape closes the editor on the card,
  * or else clears the pick.
@@ -341,9 +378,6 @@ private fun paneKey(key: Key, document: CardDocument<*>, deletePicked: () -> Boo
     Key.Enter, Key.NumPadEnter -> document.picked?.let { part -> document.pick(part) } != null
     else -> false
 }
-
-/** The viewport behind the card: pure black, in every card editor. */
-internal val PreviewBackground = Color.Black
 
 private const val HOVER_ALPHA = 0.7f
 private const val PICTURE_WHEEL_STEP = 1.06

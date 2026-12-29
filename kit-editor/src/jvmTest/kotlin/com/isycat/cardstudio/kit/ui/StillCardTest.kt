@@ -1,0 +1,109 @@
+package com.isycat.cardstudio.kit.ui
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.LayoutDirection
+import com.isycat.cardstudio.kit.testing.useComposeGraphics
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/** The card is drawn when it changes or a zoom has come to rest, and at no other time. */
+class StillCardTest {
+    @BeforeTest
+    fun graphics() = useComposeGraphics()
+
+    private class Scene(val color: Color) : PreviewScene {
+        var drawn = 0
+        override val size = Size(100f, 200f)
+        override val cornerShare = 0f
+
+        override fun partAt(at: Offset): PreviewPart? = null
+
+        override fun boundsOf(key: String): Rect? = null
+
+        override fun draw(scope: DrawScope, layer: String?) {
+            drawn++
+            scope.drawRect(color)
+        }
+    }
+
+    private fun look(scene: Scene) = CardLook(scene, ShownLayers(), emptyList(), null, 1f)
+
+    private var wanted by mutableStateOf<StillCard.Wanted?>(null)
+
+    private fun shown(still: StillCard, at: Offset, scale: Float): Color {
+        val image = ImageBitmap(60, 60)
+        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(60f, 60f)) { still.draw(this, at, scale) }
+        return image.toPixelMap()[30, 30]
+    }
+
+    private fun following(test: suspend (StillCard, suspend (StillCard.Wanted) -> Unit) -> Unit) = runBlocking {
+        val still = StillCard(Dispatchers.Default)
+        val job = launch { still.follow { wanted } }
+        withTimeout(20_000) {
+            test(still) { asked ->
+                wanted = asked
+                Snapshot.sendApplyNotifications()
+                while (!still.ready(asked)) delay(5)
+                delay(50)
+            }
+        }
+        job.cancel()
+        still.close()
+    }
+
+    @Test
+    fun `panning and pointing never draw the card`() = following { still, show ->
+        val scene = Scene(Color.Red)
+        show(StillCard.Wanted(look(scene), 1f, IntRect(0, 0, 60, 60)))
+        val once = scene.drawn
+        repeat(20) { step ->
+            show(StillCard.Wanted(look(scene), 1f, IntRect(step, step, 60 + step, 60 + step)))
+            assertEquals(Color.Red, shown(still, Offset(-step.toFloat(), -step.toFloat()), 1f))
+        }
+        assertEquals(once, scene.drawn)
+    }
+
+    @Test
+    fun `a zoom draws the card once, when it rests`() = following { still, show ->
+        val scene = Scene(Color.Red)
+        val area = IntRect(0, 0, 60, 60)
+        show(StillCard.Wanted(look(scene), 1f, area))
+        val before = scene.drawn
+        for (step in 1..10) {
+            wanted = StillCard.Wanted(look(scene), 1f + step / 10f, area)
+            Snapshot.sendApplyNotifications()
+            assertEquals(Color.Red, shown(still, Offset.Zero, 1f + step / 10f), "the picture before it shows meanwhile")
+            delay(5)
+        }
+        show(wanted!!)
+        assertEquals(1, scene.drawn - before)
+    }
+
+    @Test
+    fun `an edit is shown`() = following { still, show ->
+        val area = IntRect(0, 0, 60, 60)
+        show(StillCard.Wanted(look(Scene(Color.Red)), 1f, area))
+        show(StillCard.Wanted(look(Scene(Color.Blue)), 1f, area))
+        assertEquals(Color.Blue, shown(still, Offset.Zero, 1f))
+    }
+}

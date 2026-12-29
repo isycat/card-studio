@@ -1,5 +1,7 @@
 package com.isycat.cardstudio.modules.loader
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import com.isycat.cardstudio.cards.Card
 import com.isycat.cardstudio.cards.CardFileType
 import com.isycat.cardstudio.cards.CardLayer
@@ -41,6 +43,9 @@ class LoadedModule private constructor(internal val link: Link, private val modu
     /** The module's card files, for the program to print. */
     val cards: List<CardFileType> get() = types.filterIsInstance<CardFileType>()
 
+    /** What the program draws behind the module's documents, which have no background of their own (but in a page). */
+    var background: @Composable (Modifier) -> Modifier = { it }
+
     private val services = facts.services.toSet()
 
     /** Whether the module provides [codec]'s service. A call to one it does not provide fails. */
@@ -74,13 +79,15 @@ class LoadedModule private constructor(internal val link: Link, private val modu
     /** The document that [ask] has the module open; null where it opens none. */
     internal suspend fun document(context: DocumentContext, ask: suspend ModuleService.() -> OpenedDocument?): EditorDocument? {
         val answers = met(context)
-        return module.ask()?.let(answers::opened)
+        return module.ask()?.let(answers::opened)?.behind()
     }
+
+    private fun LoadedDocument.behind() = also { it.background = { place -> this@LoadedModule.background(place) } }
 
     /** A new document of [type], which the program shows at once and the module makes meanwhile. */
     internal fun newDocument(type: TypeFacts, context: DocumentContext): EditorDocument {
         val made = CompletableDeferred<OpenedDocument>()
-        val document = LoadedDocument.new(FilePath.of("Untitled.${type.extensions.first()}"), type.icon, made, module, context)
+        val document = LoadedDocument.new(FilePath.of("Untitled.${type.extensions.first()}"), type.icon, made, module, context).behind()
         link.post({ made.completeExceptionally(it) }) {
             val answers = met(context)
             val opened = checkNotNull(module.new(type.id)) { "$name makes no new ${type.name}" }

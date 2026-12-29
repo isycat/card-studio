@@ -9,6 +9,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
@@ -22,6 +23,13 @@ import com.isycat.compose.ditto.ScrollKind
 
 /** The panels an editor has, by their keys: in the [left] and the [right] column, from the top, and those [folded] at first. */
 class PanelOrder(val left: List<String>, val right: List<String>, val folded: Set<String> = emptySet())
+
+/**
+ * [part], the part of a card that some of an editor's panels show, as the same object until it differs: a panel given that
+ * is not composed again for a change of the rest, as each step of dragging a number is.
+ */
+@Composable
+fun <C> rememberPart(part: C): C = remember(part) { part }
 
 /** Which of [order]'s panels are folded, starting as [saved] had them, and whether they're all [hidden]. */
 @Stable

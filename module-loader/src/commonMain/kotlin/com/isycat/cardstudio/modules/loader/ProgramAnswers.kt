@@ -98,6 +98,19 @@ internal class ProgramAnswers(val context: DocumentContext, private val module: 
         notices.remove(notice)?.let(context::putAway)
     }
 
+    override suspend fun viewed(document: Long, pointer: String, typing: Boolean) = tell(document) {
+        it.pointer = pointer
+        it.typing = typing
+    }
+
+    override suspend fun clipboardText(): String? = ProgramClipboard.text
+
+    override suspend fun setClipboardText(text: String?) = ProgramClipboard.put(text)
+
+    override suspend fun clipboardFiles(): List<String> = ProgramClipboard.files
+
+    override suspend fun setClipboardFiles(files: List<String>, text: String?) = ProgramClipboard.put(files, text)
+
     override suspend fun log(level: String, line: String, detail: String?) = when (Log.Level.valueOf(level)) {
         Log.Level.INFO -> context.log.info(line)
         Log.Level.WARNING -> context.log.warning(line, detail)
