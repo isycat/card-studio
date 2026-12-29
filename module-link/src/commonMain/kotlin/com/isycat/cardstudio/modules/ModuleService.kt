@@ -30,8 +30,8 @@ interface ModuleService {
     suspend fun recover(type: String, copy: String, file: String?): OpenedDocument?
 
     /**
-     * The document's view as pixels, at [size], once they are others than those of picture [after] (0: none yet). They are the
-     * module's memory, which the program reads before it asks again: until then nothing is drawn there. Not in a page.
+     * What of the document's view at [size] is another than in picture [after] (0: none yet), once something is. Its pixels are
+     * the module's memory, which the program reads before it asks again: until then nothing is drawn there. Not in a page.
      */
     suspend fun picture(document: Long, size: ViewSize, after: Long): ViewPicture
 
@@ -185,7 +185,7 @@ class MenuFacts(
 
 object ModuleServiceCodec : ServiceCodec<ModuleService> {
     override val id = "com.isycat.cardstudio.modules.ModuleService"
-    override val version = 3
+    override val version = 4
 
     @Suppress("TooManyFunctions") // One for each call.
     override fun client(calls: ServiceCalls): ModuleService = object : ModuleService {
@@ -270,7 +270,7 @@ object ModuleServiceCodec : ServiceCodec<ModuleService> {
             long(document)
             size(size)
             long(after)
-        }) { ViewPicture(long(), long(), int(), int()) }
+        }) { picture() }
         override suspend fun input(document: Long, events: List<ViewInput>) = calls.call(25, {
             long(document)
             list(events) { input(it) }
@@ -314,12 +314,7 @@ object ModuleServiceCodec : ServiceCodec<ModuleService> {
                     bytes(it.pixels)
                 }
             }
-            24 -> service.picture(long(), size(), long()).let {
-                reply.long(it.number)
-                reply.long(it.address)
-                reply.int(it.width)
-                reply.int(it.height)
-            }
+            24 -> reply.picture(service.picture(long(), size(), long()))
             25 -> service.input(long(), list { input() })
             26 -> service.focused(long(), boolean())
             else -> error("the call $method is not known")

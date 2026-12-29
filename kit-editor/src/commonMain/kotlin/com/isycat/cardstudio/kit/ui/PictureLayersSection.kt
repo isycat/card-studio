@@ -1,43 +1,26 @@
 package com.isycat.cardstudio.kit.ui
 
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
 import com.isycat.cardstudio.kit.editor.CardActions
 import com.isycat.cardstudio.kit.editor.CardDocument
 import com.isycat.cardstudio.kit.editor.PictureStack
 import com.isycat.cardstudio.kit.editor.PictureStore
 import com.isycat.cardstudio.kit.pictures.pictureName
-import com.isycat.compose.ditto.ContextMenu
 import com.isycat.compose.ditto.Ditto
 import com.isycat.compose.ditto.DittoIcons
 import com.isycat.compose.ditto.Drop
-import com.isycat.compose.ditto.FieldButton
-import com.isycat.compose.ditto.Menu
-import com.isycat.compose.ditto.MenuEntry
+import com.isycat.compose.ditto.Icon
+import com.isycat.compose.ditto.ItemList
+import com.isycat.compose.ditto.ListItem
 import com.isycat.compose.ditto.PanelSpec
-import com.isycat.compose.ditto.ReorderList
-import com.isycat.compose.ditto.Text
-import com.isycat.compose.ditto.Tooltip
-import com.isycat.compose.ditto.pressable
 import toolkit.files.shown
 import kotlin.coroutines.CoroutineContext
 
@@ -134,22 +117,16 @@ abstract class PicturePanels<C : Any, L>(
         if (layers.isEmpty()) Hint("No pictures yet")
         val picked = pictureIndex(document.picked)
         // Listed top of the stack first.
-        ReorderList(
-            layers.indices.reversed().toList(),
-            { moved, to -> restack(moved.single(), to) },
-            chosen = setOfNotNull(picked),
-            gap = 2.dp,
-        ) { index ->
-            layers.getOrNull(index)?.let {
-                PictureRow(
-                    stack.sourceOf(it),
-                    detail(card, index, it),
-                    stack.hiddenOf(it),
-                    index,
-                    index == picked,
-                )
-            }
-        }
+        ItemList(
+            layers.indices.reversed().map { row(card, it, layers[it]) },
+            picked?.takeIf { it in layers.indices },
+            { index -> document.picked = index?.let { "art:$it" } },
+            onHide = { index, hidden -> set(index, "hidden") { stack.withHidden(it, hidden) } },
+            onRemove = actions::removePicture,
+            onMove = ::restack,
+            menu = { pictureRowMenu(actions, document, stack, it) },
+            oneColumn = true,
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(Ditto.sizes.gap)) {
             AddButton("Add picture…", KitIcons.AddPicture) { actions.addPicture() }
             AddButtons()
@@ -163,61 +140,24 @@ abstract class PicturePanels<C : Any, L>(
     }
 
     @Composable
-    private fun PictureRow(source: String, detail: String, hidden: Boolean, index: Int, picked: Boolean) {
-        val interaction = remember { MutableInteractionSource() }
-        val hovered by interaction.collectIsHoveredAsState()
-        var menuOpen by remember { mutableStateOf(false) }
+    private fun row(card: C, index: Int, layer: L): ListItem<Int> {
+        val source = stack.sourceOf(layer)
         val file = remember(source, store.version) { store.fileOf(source) }
         val missing by produceState(false, source, store.version) { value = store.missing(listOf(source)).isNotEmpty() }
-        val ink = if (picked) Ditto.colors.onPrimaryContainer else Ditto.colors.onSurface
-        val menu: () -> List<MenuEntry> = { pictureRowMenu(actions, document, stack, index) }
-        ContextMenu(menu, Modifier.partArea("art:$index")) {
-            Row(
-                Modifier.fillMaxWidth().height(ROW).hoverable(interaction)
-                    .pressable(
-                        RoundedCornerShape(12.dp),
-                        ground = if (picked) Ditto.colors.primaryContainer else Ditto.colors.card,
-                    ) { document.picked = if (picked) null else "art:$index" }
-                    .padding(horizontal = 6.dp),
-                Arrangement.spacedBy(8.dp),
-                Alignment.CenterVertically,
-            ) {
-                val dim = Modifier.alpha(if (hidden) DIMMED else 1f)
-                Box(dim) { PictureThumbnail(store, source, THUMBNAIL, reading) }
-                Column(dim.weight(1f)) {
-                    Tooltip(file?.shown ?: name(source)) { Text(name(source), color = ink) }
-                    Text(
-                        if (missing) "File not found" else detail,
-                        style = Ditto.type.caption,
-                        color = if (missing) Ditto.colors.error else Ditto.colors.onSurfaceVariant,
-                    )
-                }
-                val reached = hovered || picked || menuOpen
-                if (reached) {
-                    Box {
-                        FieldButton(DittoIcons.MoreHoriz, "More", size = ICON) { menuOpen = true }
-                        if (menuOpen) Menu({ menuOpen = false }, entries = menu)
-                    }
-                }
-                if (stack.canHide) {
-                    FieldButton(
-                        if (hidden) DittoIcons.VisibilityOff else DittoIcons.Visibility,
-                        if (hidden) "Show picture" else "Hide picture",
-                        size = ICON,
-                    ) { set(index, "hidden") { stack.withHidden(it, !hidden) } }
-                }
-                if (reached) FieldButton(DittoIcons.Close, "Remove", size = ICON) { actions.removePicture(index) }
-            }
-        }
+        return ListItem(
+            index,
+            name(source),
+            picture = { PictureThumbnail(store, source, THUMBNAIL, reading) },
+            hidden = if (stack.canHide) stack.hiddenOf(layer) else null,
+            about = if (missing) "File not found" else detail(card, index, layer),
+            tip = file?.shown.orEmpty(),
+            modifier = Modifier.partArea("art:$index"),
+            trail = if (missing) ({ Icon(DittoIcons.Warning, "File not found", tint = Ditto.colors.error) }) else null,
+        )
     }
 
     private companion object {
-        val ROW = 44.dp
         val THUMBNAIL = 32.dp
-        val ICON = 16.dp
-
-        // A hidden picture's thumbnail and name.
-        const val DIMMED = 0.4f
     }
 }
 

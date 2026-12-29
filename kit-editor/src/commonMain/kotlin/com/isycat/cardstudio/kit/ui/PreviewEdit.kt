@@ -5,9 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -16,7 +14,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -41,11 +38,10 @@ import androidx.compose.ui.unit.dp
 import com.isycat.cardstudio.kit.card.CardHitMap
 import com.isycat.compose.ditto.Ditto
 import com.isycat.compose.ditto.DittoIcons
-import com.isycat.compose.ditto.Floating
-import com.isycat.compose.ditto.FloatingContent
+import com.isycat.compose.ditto.IconButton
 import com.isycat.compose.ditto.Menu
+import com.isycat.compose.ditto.Panel
 import com.isycat.compose.ditto.Text
-import com.isycat.compose.ditto.floating
 import kotlin.math.roundToInt
 
 // Editing a card where it's printed: the field under a click on the preview ([CardHitMap]) is edited there, in a small
@@ -115,9 +111,6 @@ internal fun PreviewFieldEditor(
             Box(
                 Modifier
                     .onGloballyPositioned { editing.bounds = it.boundsInParent() }
-                    .floating(Floating.Panel)
-                    .focusRequester(focus)
-                    .focusGroup()
                     .onPreviewKeyEvent { event ->
                         val plain = !event.isCtrlPressed && !event.isMetaPressed && !event.isAltPressed
                         when {
@@ -133,7 +126,16 @@ internal fun PreviewFieldEditor(
                             else -> false
                         }
                     },
-            ) { FloatingContent { EditorPanel(label, hint, onClose, content) } }
+            ) {
+                Panel(label, actions = { IconButton(DittoIcons.Close, "Close", onClose) }) {
+                    // The keyboard goes to the first control in it, not to the button in its heading.
+                    Column(Modifier.focusRequester(focus).focusGroup(), Arrangement.spacedBy(Ditto.sizes.gap)) {
+                        // A group of the panels shown here doesn't say its heading again under this one.
+                        CompositionLocalProvider(LocalHeading provides label) { content() }
+                    }
+                    if (hint != null) Text(hint, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
+                }
+            }
         },
     ) { measurables, constraints ->
         val gap = EditorGap.roundToPx()
@@ -145,20 +147,6 @@ internal fun PreviewFieldEditor(
     }
     // Opening the editor, or moving it on to another field, puts the caret in its first control.
     LaunchedEffect(editing.field) { runCatching { focus.requestFocus() } }
-}
-
-@Composable
-private fun EditorPanel(label: String, hint: String?, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.padding(Ditto.sizes.padding), verticalArrangement = Arrangement.spacedBy(Ditto.sizes.gap)) {
-        // The field comes first for the keyboard.
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, Modifier.weight(1f), Ditto.type.panelTitle, Ditto.colors.primary)
-            SmallIconButton("Close", DittoIcons.Close, onClick = onClose)
-        }
-        // A group of the panels shown here doesn't say its heading again under this one.
-        CompositionLocalProvider(LocalHeading provides label) { content() }
-        if (hint != null) Text(hint, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
-    }
 }
 
 /**

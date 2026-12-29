@@ -92,7 +92,7 @@ class MarkupTextFieldTest {
                 suggest = { t, caret ->
                     val start = t.lastIndexOf(' ', caret - 1) + 1
                     val word = t.substring(start, caret)
-                    if (word.isEmpty()) emptyList() else words.filter { it.startsWith(word) }.map { Suggestion(it, start until caret) }
+                    if (word.isEmpty()) emptyList() else words.filter { it.startsWith(word) }.map { WordOffer(it, start until caret) }
                 },
             )
         }

@@ -33,13 +33,14 @@ import com.isycat.compose.ditto.Fact
 import com.isycat.compose.ditto.PanelSpec
 import com.isycat.compose.ditto.StatusLine
 import com.isycat.compose.ditto.Text
+import com.isycat.compose.ditto.ViewBarGroup
 import com.isycat.compose.ditto.ViewEye
 import kotlinx.coroutines.flow.drop
 
 /**
  * A card's editor: the card ([card]) filling the tab, with the game's [panels] floating over it, the card's file and layer
  * menus at the top, and what was done last, the zoom, and the way to the sheet at the foot. A part picked on the card opens
- * the panel that edits it and brings its field into view. The game's [chips] stand after the
+ * the panel that edits it and brings its field into view. The game's [bar] stands after the
  * menus, its [notice] at the top of the card's room, and its [dialogs] over it all.
  */
 @Composable
@@ -49,7 +50,7 @@ fun <C : Any, S : Any> CardEditorScreen(
     panels: List<PanelSpec>,
     modifier: Modifier = Modifier,
     notice: @Composable (Modifier) -> Unit = {},
-    chips: @Composable () -> Unit = {},
+    bar: List<ViewBarGroup> = emptyList(),
     dialogs: @Composable BoxScope.() -> Unit = {},
 ) {
     FocusRequests(session)
@@ -58,7 +59,7 @@ fun <C : Any, S : Any> CardEditorScreen(
         DialogLayer(modifier.fillMaxSize(), dialogs) {
             ReceivesTransfers(!session.actions.choosing, session.actions::drop, session.actions::paste, Modifier.fillMaxSize()) {
                 BoxWithConstraints(Modifier.fillMaxSize()) {
-                    Editor(session, card, panels, maxWidth, maxHeight, notice, chips)
+                    Editor(session, card, panels, maxWidth, maxHeight, notice, bar)
                 }
             }
         }
@@ -73,7 +74,7 @@ private fun <C : Any, S : Any> BoxScope.Editor(
     width: Dp,
     height: Dp,
     notice: @Composable (Modifier) -> Unit,
-    chips: @Composable () -> Unit,
+    bar: List<ViewBarGroup>,
 ) {
     val places = session.panels
     LaunchedEffect(session) { if (width < NARROW) places.hidden = true }
@@ -94,10 +95,12 @@ private fun <C : Any, S : Any> BoxScope.Editor(
     val noticed = Modifier.align(Alignment.TopCenter).padding(start = left, end = right, top = CHIPS)
     Box(noticed.onSizeChanged { noticeHeight = it.height }) { notice(Modifier) }
     LaidOutInTurn {
-        CardChips(session, card.layers(session.editor.shown), Modifier.padding(start = if (left == 0.dp) EDGE else left, top = EDGE)) {
-            chips()
-            framesLoading()?.let { Text(it, Modifier.padding(top = BETWEEN), Ditto.type.label, Ditto.colors.onSurfaceVariant) }
-        }
+        CardBar(
+            session,
+            card.layers(session.editor.shown),
+            Modifier.padding(start = if (left == 0.dp) BETWEEN else left, end = right, top = EDGE),
+            bar,
+        ) { framesLoading()?.let { Text(it, style = Ditto.type.label, color = Ditto.colors.onSurfaceVariant) } }
     }
     LaidOutInTurn {
         EditorPanels(places, panels, PaddingValues(start = EDGE, top = EDGE, end = EDGE, bottom = FOOT))

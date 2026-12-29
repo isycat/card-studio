@@ -1,29 +1,14 @@
 package com.isycat.cardstudio.kit.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.unit.dp
 import com.isycat.compose.ditto.Chip
 import com.isycat.compose.ditto.Choice
-import com.isycat.compose.ditto.Ditto
-import com.isycat.compose.ditto.DittoIcons
-import com.isycat.compose.ditto.Icon
 import com.isycat.compose.ditto.MenuEntry
 import com.isycat.compose.ditto.MenuItem
 import com.isycat.compose.ditto.Option
 import com.isycat.compose.ditto.SegmentedChoice
 import com.isycat.compose.ditto.SelectField
-import com.isycat.compose.ditto.Text
-import com.isycat.compose.ditto.pressable
 import com.isycat.compose.ditto.SwitchRow as DittoSwitchRow
 
 // The panels' choices: segments, lists, switches and print layers.
@@ -77,12 +62,12 @@ fun SwitchSetting(label: String, checked: Boolean, hint: String? = null, onChang
 fun DesignOnOff(value: Boolean?, modifier: Modifier = Modifier, onChange: (Boolean?) -> Unit) =
     Segmented(listOf(null to "Design's", true to "On", false to "Off"), value, onChange, modifier)
 
-/** One part of the card in [PrintLayersGroup]: its [part] id, its [label], the print layers it's on, and whether that differs from its default. */
-class PrintLayerRow(val part: String, val label: String, val tags: List<String>, val changed: Boolean)
+/** One part of the card in [PrintLayersGroup]: its [part] id, its [label], the print layers it's on, and its [default] where they differ. */
+class PrintLayerRow(val part: String, val label: String, val tags: List<String>, val default: List<String>?)
 
 /**
  * The Print layers group: under [hint], one row per part of the card, with a toggle for each of [layerTags]. A row
- * that differs from its default is marked with [ChangedDot]; using a row's toggles picks its part in the preview.
+ * that differs from its default is marked and has a button back; using a row's toggles picks its part in the preview.
  */
 @Composable
 fun PrintLayersGroup(
@@ -90,19 +75,19 @@ fun PrintLayersGroup(
     layerTags: List<String>,
     hint: String,
     onToggle: (row: PrintLayerRow, tag: String) -> Unit,
+    onBack: (row: PrintLayerRow) -> Unit,
 ) {
     GroupTitle("Print layers")
     Hint(hint)
     rows.forEach { row ->
-        Row(Modifier.selectsPart(row.part), Arrangement.spacedBy(Ditto.sizes.gap), Alignment.CenterVertically) {
-            Row(Modifier.weight(1f), Arrangement.spacedBy(Ditto.sizes.gap), Alignment.CenterVertically) {
-                if (row.changed) ChangedDot()
-                Text(row.label, color = Ditto.colors.onSurfaceVariant)
-            }
+        SettingRow(row.label, Modifier.selectsPart(row.part), changed = row.default?.let(::layerNames), onBack = { onBack(row) }) {
             layerTags.forEach { tag -> TagToggle(tag, tag in row.tags) { onToggle(row, tag) } }
         }
     }
 }
+
+/** Print layers as a default reads: "White, Color", or "no layer". */
+fun layerNames(tags: List<String>): String = tags.joinToString().ifEmpty { "no layer" }
 
 /** [tags] with [tag] switched on or off, in the order of [layerTags]. */
 fun toggled(tags: List<String>, tag: String, layerTags: List<String>): List<String> = layerTags.filter { (it == tag) != (it in tags) }

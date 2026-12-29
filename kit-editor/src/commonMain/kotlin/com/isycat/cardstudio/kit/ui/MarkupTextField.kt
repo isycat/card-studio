@@ -15,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,8 +48,6 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -64,6 +63,11 @@ import com.isycat.cardstudio.kit.text.MarkupPart
 import com.isycat.compose.ditto.AreaFrame
 import com.isycat.compose.ditto.Ditto
 import com.isycat.compose.ditto.FieldButton
+import com.isycat.compose.ditto.Menu
+import com.isycat.compose.ditto.MenuPart
+import com.isycat.compose.ditto.Suggestion
+import com.isycat.compose.ditto.SuggestionPopup
+import com.isycat.compose.ditto.Suggestions
 import com.isycat.compose.ditto.Text
 
 /**
@@ -93,7 +97,7 @@ fun MarkupTextField(
     picker: SymbolPicker? = null,
     pickerInline: Boolean = false,
     printed: (String, Int) -> Char = { text, i -> text[i] },
-    suggest: ((text: String, caret: Int) -> List<Suggestion>)? = null,
+    suggest: ((text: String, caret: Int) -> List<WordOffer>)? = null,
     onSubmit: () -> Unit = {},
     onFocusLost: () -> Unit = {},
 ) {
@@ -129,16 +133,8 @@ fun MarkupTextField(
         if (next.text != value) onValueChange(next.text)
     }
 
-    // The text the suggestions were closed at (Escape, or a click elsewhere): they stay closed until it changes.
-    var closedAt by remember { mutableStateOf<String?>(null) }
     val caret = field.selection.end.takeIf { focused && field.selection.collapsed }
-    val offered =
-        remember(field.text, caret, closedAt, suggest) {
-            if (caret == null || closedAt == field.text) emptyList() else suggest?.invoke(field.text, caret).orEmpty()
-        }
-    var highlighted by remember(offered) { mutableStateOf(0) }
-    var fieldWidth by remember { mutableStateOf(0.dp) }
-    val density = LocalDensity.current
+    val offered = remember(field.text, caret, suggest) { caret?.let { suggest?.invoke(field.text, it) }.orEmpty() }
 
     // Puts [picked] (from the picker) in at the caret, over the selection.
     fun insert(picker: SymbolPicker, picked: String) {
@@ -154,10 +150,18 @@ fun MarkupTextField(
         focusRequester.requestFocus()
     }
 
-    fun accept(suggestion: Suggestion) {
-        val (text, caret) = suggestion.applyTo(field.text)
-        update(TextFieldValue(text, TextRange(caret)))
+    fun accept(offer: WordOffer) {
+        val (text, end) = offer.applyTo(field.text)
+        update(TextFieldValue(text, TextRange(end)))
         focusRequester.requestFocus()
+    }
+
+    // The shared list, whose first is lit: taken with Enter or Tab, and closed with Escape until something else is typed.
+    val take by rememberUpdatedState { text: String -> offered.firstOrNull { it.text == text }?.let(::accept) }
+    val suggestions = remember { Suggestions(firstLit = true) { take(it.text) } }
+    LaunchedEffect(offered) {
+        val typed = offered.firstOrNull()?.let { field.text.substring(it.replaces) }.orEmpty()
+        suggestions.offer(typed, offered.map { Suggestion(it.text, it.detail.orEmpty()) })
     }
 
     val menu = remember { TextMenu() }
@@ -186,14 +190,7 @@ fun MarkupTextField(
                     if (wasFocused && !it.isFocused) onFocusLost()
                     wasFocused = it.isFocused
                 }.onPreviewKeyEvent { event ->
-                    suggestionKey(event, offered.size, highlighted)?.let { key ->
-                        when (key) {
-                            SuggestionKey.Close -> closedAt = field.text
-                            SuggestionKey.Accept -> accept(offered[highlighted])
-                            is SuggestionKey.Move -> highlighted = key.to
-                        }
-                        return@onPreviewKeyEvent true
-                    }
+                    if (event.type == KeyEventType.KeyDown && suggestions.keyed(event)) return@onPreviewKeyEvent true
                     val edit =
                         handleKey(
                             event,
@@ -208,11 +205,9 @@ fun MarkupTextField(
                     edit != null
                 },
             decorationBox = { inner ->
-                Box(menu.place().onSizeChanged { fieldWidth = with(density) { it.width.toDp() } }) {
+                Box(menu.place()) {
                     menu.Shown(field, change)
-                    SuggestionMenu(offered, highlighted, fieldWidth, ::accept, { closedAt = field.text }) {
-                        IconText(it.text, icons, parse, printed, maxLines = 2)
-                    }
+                    SuggestionPopup(suggestions)
                     AreaFrame(focused, least = if (singleLine) 1 else 2) {
                         Row {
                             Box(Modifier.weight(1f), contentAlignment = Alignment.TopStart) {
@@ -314,11 +309,15 @@ private fun SymbolButton(picker: SymbolPicker, onInsert: (String) -> Unit) {
     Box {
         FieldButton(picker.icon, picker.label, size = SYMBOL_ICON) { open = !open }
         if (open) {
-            PopupMenu({ open = false }) {
-                picker.menu { token ->
-                    open = false
-                    onInsert(token)
-                }
+            Menu({ open = false }) {
+                listOf(
+                    MenuPart {
+                        picker.menu { token ->
+                            open = false
+                            onInsert(token)
+                        }
+                    },
+                )
             }
         }
     }

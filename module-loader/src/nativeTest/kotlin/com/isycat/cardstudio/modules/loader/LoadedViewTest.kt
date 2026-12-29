@@ -243,6 +243,27 @@ class LoadedViewTest {
         window.press(Offset(17f + 100f, 23f + 120f))
     }
 
+    /** A card's camera: its picture moves and grows, and the module paints nothing and hands nothing over for it. */
+    @Test
+    fun movesAPlacedPictureWithoutAnyWork() = shown { both, document ->
+        NoteDocument.picture = Offset(5f, 8f) to 1f
+        both.same("placed")
+        val drawn = NoteDocument.drawn
+        val copied = (document.view as Drawn).copied
+        for (step in 1..4) {
+            NoteDocument.picture = Offset(5f + step * 1.5f, 8f + step) to 1f
+            both.same("panned $step")
+        }
+        for (step in 1..4) {
+            NoteDocument.picture = Offset(5f, 8f) to 1f + step * 0.37f
+            both.same("zoomed $step")
+        }
+        assertEquals(0, NoteDocument.drawn - drawn, "drawn")
+        assertEquals(0, (document.view as Drawn).copied - copied, "bytes")
+        NoteDocument.picture = null
+        both.same("gone")
+    }
+
     /**
      * The same colour but for the smoothing of a curve's edge, which is rounded otherwise in a picture painted in bands and
      * blended once more: no eye sees it.

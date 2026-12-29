@@ -5,15 +5,19 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.pointer.pointerInput
@@ -22,6 +26,9 @@ import com.isycat.cardstudio.cards.Card
 import com.isycat.cardstudio.cards.CardFileType
 import com.isycat.cardstudio.cards.CardLayer
 import com.isycat.cardstudio.cards.FileQuestions
+import com.isycat.cardstudio.cards.LocalPictureStage
+import com.isycat.cardstudio.cards.PictureTile
+import com.isycat.cardstudio.cards.PlacedPicture
 import com.isycat.compose.ditto.NoticeAction
 import com.isycat.compose.ditto.Text
 import com.isycat.editormodule.extension.DocumentContext
@@ -32,6 +39,8 @@ import com.isycat.editormodule.extension.EditorExtensionHost
 import com.isycat.editormodule.extension.EditorModuleApi
 import com.isycat.editormodule.extension.TextSnapshot
 import kotlinx.coroutines.launch
+import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.Image
 import toolkit.files.FilePath
 import toolkit.files.FileStore
 import toolkit.ui.MenuItem
@@ -163,14 +172,38 @@ internal class NoteDocument(private val context: DocumentContext, file: FilePath
     companion object {
         /** Where the last views were pressed. */
         val pressed = ArrayList<Offset>()
+
+        /** Where the picture under a note is, and how large its pixels. */
+        var picture by mutableStateOf<Pair<Offset, Float>?>(null)
+
+        /** How often a note was drawn. */
+        var drawn = 0
     }
 }
+
+/** Two halves in two colours, which overlap the words. */
+private val halves = listOf(Color.Blue, Color.Green).mapIndexed { half, color ->
+    val bitmap = Bitmap()
+    bitmap.allocN32Pixels(HALF, HALF)
+    bitmap.erase(color.toArgb())
+    bitmap.setImmutable()
+    PictureTile(Image.makeFromBitmap(bitmap), half * HALF, 0)
+}
+private const val HALF = 30
+
+private fun placedPicture() = NoteDocument.picture?.let { (at, scale) -> listOf(PlacedPicture(halves, at.x, at.y, scale)) }.orEmpty()
 
 /** Stripes a pixel wide and words: what shows any scaling of the picture. */
 @Composable
 internal fun NoteContent(modifier: Modifier, pressed: (Offset) -> Unit = {}) {
+    val stage = LocalPictureStage.current
+    if (stage != null) LaunchedEffect(stage) { snapshotFlow { placedPicture() }.collect(stage::show) }
     var written by remember { mutableStateOf("") }
-    Column(modifier.pointerInput(Unit) { detectTapGestures { pressed(it) } }) {
+    Column(
+        modifier.pointerInput(Unit) { detectTapGestures { pressed(it) } }.drawBehind {
+            if (stage != null) NoteDocument.drawn++ else placedPicture().forEach { it.drawOn(this) }
+        },
+    ) {
         Canvas(Modifier.size(40.dp, 10.dp)) {
             for (x in 0..<size.width.toInt() step 2) drawRect(Color.Red, Offset(x.toFloat(), 0f), Size(1f, size.height))
         }

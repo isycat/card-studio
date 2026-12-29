@@ -1,44 +1,32 @@
 package com.isycat.cardstudio.kit.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import com.isycat.cardstudio.kit.platform.plainNumber
-import com.isycat.compose.ditto.ColourPicker
+import com.isycat.compose.ditto.ColourField
 import com.isycat.compose.ditto.Ditto
 import com.isycat.compose.ditto.Field
-import com.isycat.compose.ditto.Icon
 import com.isycat.compose.ditto.Kind
 import com.isycat.compose.ditto.Limits
 import com.isycat.compose.ditto.Measure
+import com.isycat.compose.ditto.Paint
+import com.isycat.compose.ditto.Suggestion
 import com.isycat.compose.ditto.Text
-import com.isycat.compose.ditto.pressable
+import com.isycat.compose.ditto.Tooltip
 import com.isycat.compose.ditto.NumberField as DittoNumberField
 
 // The panels' text fields: plain, numeric and colour.
 
-/** A one-line text field, whose text is kept with each letter typed. [trailing] sits at its end. Enter calls [onSubmit]. */
+/** A one-line text field, whose text is kept with each letter typed. [trailing] sits at its end. Enter calls [onSubmit].
+ * [suggest] gives what could finish the text, shown under it. */
 @Composable
 fun PanelField(
     value: String,
@@ -46,20 +34,37 @@ fun PanelField(
     modifier: Modifier = Modifier,
     placeholder: String? = null,
     onSubmit: (() -> Unit)? = null,
+    suggest: ((String) -> List<Suggestion>)? = null,
     trailing: @Composable RowScope.() -> Unit = {},
-) = Field(
-    value,
-    onValueChange,
-    LocalControlName.current,
-    modifier.textFieldFocus(),
-    placeholder.orEmpty(),
-    live = true,
-    onEnter = {
-        onSubmit?.invoke()
-        onSubmit != null
-    },
-    trail = trailing,
-)
+) {
+    // A live field shows no suggestions (EDITOR-221): one with them hears each letter as a draft, and Escape puts back what was there.
+    val live = suggest == null
+    var before by remember { mutableStateOf<String?>(null) }
+    Field(
+        value,
+        {
+            before = null
+            onValueChange(it)
+        },
+        LocalControlName.current,
+        modifier.textFieldFocus(),
+        placeholder.orEmpty(),
+        suggest = suggest,
+        onDraft = { typed ->
+            if (!live) {
+                val old = before ?: value
+                before = old.takeIf { typed != null }
+                onValueChange(typed ?: old)
+            }
+        },
+        live = live,
+        onEnter = {
+            onSubmit?.invoke()
+            onSubmit != null
+        },
+        trail = trailing,
+    )
+}
 
 /** Small grey text beside a field: how the card prints it. */
 @Composable
@@ -136,47 +141,25 @@ private fun measureOf(unit: String): Measure = when (unit) {
 /** [this] with at most [decimals] places and no needless trailing zeros. */
 fun Double.shown(decimals: Int): String = plainNumber(this, decimals)
 
-/** A colour, `#RRGGBB` or `#RRGGBBAA`, picked in a popup; null, which reads as [emptyLabel], is the design's own. */
+/**
+ * A colour, `#RRGGBB` or `#RRGGBBAA`; null is no colour of its own, and [emptyLabel] says in a tooltip what shows then. The shared
+ * field reads "None" for that (EDITOR-220).
+ */
 @Composable
 fun ColorField(value: String?, onChange: (String?) -> Unit, modifier: Modifier = Modifier, emptyLabel: String = "Design's own") {
-    var open by remember { mutableStateOf(false) }
-    val color = value?.let(::parseColor)
-    val name = LocalControlName.current
-    Box(modifier) {
-        Row(
-            Modifier.fillMaxWidth().height(ControlHeight)
-                .pressable(RoundedCornerShape(Ditto.sizes.fieldRadius), ground = Ditto.colors.well) { open = !open }
-                .semantics { contentDescription = name }
-                .padding(horizontal = Ditto.sizes.fieldPadding),
-            Arrangement.spacedBy(Ditto.sizes.gap),
-            Alignment.CenterVertically,
-        ) {
-            if (color != null) Swatch(color)
-            Text(value ?: emptyLabel, Modifier.weight(1f), color = if (value == null) Ditto.colors.onSurfaceVariant else Ditto.ink)
-            Icon(OpensList, null, size = Ditto.sizes.smallIcon)
-        }
-        if (open) {
-            PopupMenu({ open = false }) {
-                ColourPicker(color ?: Color.White, { onChange(it.written()) }, opacity = true)
-                if (value != null) {
-                    SmallTextButton(emptyLabel, KitIcons.Restart) {
-                        onChange(null)
-                        open = false
-                    }
-                }
-            }
-        }
+    val set = { color: Color -> onChange(color.written()) }
+    Tooltip(if (value == null) emptyLabel else "", modifier) {
+        ColourField(
+            value?.let(::parseColor)?.let { Paint.Solid(it) } ?: Paint.None,
+            set,
+            LocalControlName.current,
+            Modifier.fillMaxWidth(),
+            onLive = set,
+            opacity = true,
+            onNone = { onChange(null) },
+        )
     }
 }
-
-@Composable
-private fun Swatch(color: Color) {
-    val shape = RoundedCornerShape(SWATCH_CORNER)
-    Box(Modifier.size(SWATCH).clip(shape).background(color).border(1.dp, Ditto.colors.outlineVariant, shape))
-}
-
-private val SWATCH = 16.dp
-private val SWATCH_CORNER = 4.dp
 
 // As a card's file has it: the opacity last, and only where it isn't whole.
 private fun Color.written(): String {

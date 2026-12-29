@@ -21,6 +21,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.key.KeyEvent
@@ -51,12 +52,16 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.isycat.cardstudio.cards.PictureTile
+import com.isycat.cardstudio.cards.PlacedPicture
 import com.isycat.cardstudio.modules.ViewInput
 import com.isycat.cardstudio.modules.ViewModifiers
 import com.isycat.cardstudio.modules.ViewPicture
 import com.isycat.cardstudio.modules.ViewSize
+import com.isycat.cardstudio.modules.ViewTile
 import com.isycat.editormodule.extension.LocalDocumentShown
 import com.isycat.editormodule.frame.DocumentAction
 import com.isycat.editormodule.frame.DocumentService
@@ -80,7 +85,7 @@ import toolkit.ui.LocalInterfaceSize
 import toolkit.ui.LocalTextFocus
 
 /**
- * The document as the module draws it, a picture the program draws pixel for pixel in its own window, so that whatever the
+ * The document as the module draws it, pictures the program draws pixel for pixel in its own window, so that whatever the
  * window does with a tab's content (hides it, moves it, draws over it) it does with this one too.
  */
 @Composable
@@ -104,7 +109,7 @@ internal actual fun LoadedView(document: LoadedDocument, modifier: Modifier) {
         modifier
             .onSizeChanged { pixels = it }
             .clipToBounds()
-            .drawBehind { drawn.image?.let { image -> drawIntoCanvas { it.nativeCanvas.drawImage(image, 0f, 0f) } } }
+            .drawBehind { drawn.drawOn(this) }
             .pointerHoverIcon(iconOf(document.pointer))
             .pointerInput(document) {
                 awaitPointerEventScope {
@@ -143,25 +148,63 @@ private fun Types(document: LoadedDocument) {
 }
 
 /** The pictures of [document]'s view, kept while its tab is behind another. */
-private class Drawn(private val document: LoadedDocument) {
-    var image by mutableStateOf<Image?>(null)
-        private set
+internal class Drawn(private val document: LoadedDocument) {
+    /** The view's own drawing, by the corner of each part, and the parts of the pictures placed under it, by their ids. */
+    private val tiles = HashMap<IntOffset, Image>()
+    private val parts = HashMap<Long, PictureTile>()
+    private var placed = emptyList<PlacedPicture>()
 
-    /** The number of [image]. */
-    private var number = 0L
+    /** The size of [tiles] together. */
+    private var size = IntSize.Zero
+
+    /** The number of the picture shown; what draws it reads it, to be drawn again with the next. */
+    private var number by mutableStateOf(0L)
     private var closed = false
+
+    /** The bytes taken over from the module so far. */
+    var copied = 0L
+        private set
 
     init {
         document.whenClosed {
             closed = true
-            show(null)
+            clear()
+            parts.values.forEach { it.image.close() }
+            parts.clear()
+            placed = emptyList()
+            number = 0
         }
     }
 
-    private fun show(new: Image?) {
-        val old = image
-        image = new
-        old?.close()
+    private fun clear() {
+        tiles.values.forEach { it.close() }
+        tiles.clear()
+    }
+
+    fun drawOn(scope: DrawScope) {
+        if (number == 0L) return
+        placed.forEach { it.drawOn(scope) }
+        scope.drawIntoCanvas { canvas ->
+            for ((at, image) in tiles) canvas.nativeCanvas.drawImage(image, at.x.toFloat(), at.y.toFloat())
+        }
+    }
+
+    private fun show(picture: ViewPicture) {
+        val now = IntSize(picture.width, picture.height)
+        if (now != size) clear()
+        size = now
+        for (tile in picture.tiles) {
+            val at = IntOffset(tile.x, tile.y)
+            tiles.remove(at)?.close()
+            if (tile.address != 0L) tiles[at] = tile.copied()
+        }
+        placed = picture.placed.map { its ->
+            val shown = its.ids.zip(its.tiles) { id, tile -> parts.getOrPut(id) { PictureTile(tile.copied(), tile.x, tile.y) } }
+            PlacedPicture(shown, its.left, its.top, its.scale, its.hole)
+        }
+        val ids = picture.placed.flatMapTo(HashSet()) { it.ids }
+        for (id in parts.keys.filter { it !in ids }) parts.remove(id)?.image?.close()
+        number = picture.number
     }
 
     /** Shows each picture of the view at [size], until it is cancelled. */
@@ -171,8 +214,7 @@ private class Drawn(private val document: LoadedDocument) {
                 val picture = document.answer { picture(it, size, number) }
                 // The module's memory is the picture's only while the document is open.
                 if (closed) return
-                show(picture.copied())
-                number = picture.number
+                show(picture)
                 withFrameNanos { }
             }
         } catch (stopped: CancellationException) {
@@ -182,10 +224,11 @@ private class Drawn(private val document: LoadedDocument) {
         }
     }
 
-    private fun ViewPicture.copied(): Image {
+    private fun ViewTile.copied(): Image {
         val info = ImageInfo(width, height, ColorType.BGRA_8888, ColorAlphaType.PREMUL)
         val pixels = checkNotNull(address.toCPointer<ByteVar>()) { "the module gave no pixels" }
-        val map = Pixmap.make(info, pixels.rawValue, info.minRowBytes)
+        val map = Pixmap.make(info, pixels.rawValue, rowBytes)
+        copied += width * height * info.bytesPerPixel
         return Image.makeFromPixmap(map).also { map.close() }
     }
 }

@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import com.isycat.cardstudio.kit.testing.useComposeGraphics
 import kotlinx.coroutines.Dispatchers
@@ -46,13 +47,16 @@ class StillCardTest {
         }
     }
 
-    private fun look(scene: Scene) = CardLook(scene, ShownLayers(), emptyList(), null, 1f)
+    private fun look(scene: PreviewScene) = CardLook(scene, ShownLayers(), emptyList(), null, 1f)
 
     private var wanted by mutableStateOf<StillCard.Wanted?>(null)
 
+    private fun StillCard.drawOn(scope: DrawScope, at: Offset, scale: Float) =
+        placed(at, scale, IntSize(scope.size.width.toInt(), scope.size.height.toInt())).forEach { it.drawOn(scope) }
+
     private fun shown(still: StillCard, at: Offset, scale: Float): Color {
         val image = ImageBitmap(60, 60)
-        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(60f, 60f)) { still.draw(this, at, scale) }
+        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(60f, 60f)) { still.drawOn(this, at, scale) }
         return image.toPixelMap()[30, 30]
     }
 
@@ -122,7 +126,40 @@ class StillCardTest {
 
     private fun column(still: StillCard): List<Color> {
         val image = ImageBitmap(60, 200)
-        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(60f, 200f)) { still.draw(this, Offset.Zero, 1f) }
+        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(60f, 200f)) { still.drawOn(this, Offset.Zero, 1f) }
         return image.toPixelMap().let { map -> List(200) { map[30, it] } }
+    }
+
+    @Test
+    fun `a pan moves the pictures there are`() = following { still, show ->
+        val look = look(Scene(Color.Red))
+        show(StillCard.Wanted(look, 1f, IntRect(0, 0, 60, 60)))
+        val before = still.placed(Offset.Zero, 1f, IntSize(60, 60)).flatMap { it.tiles }
+        repeat(20) { step ->
+            show(StillCard.Wanted(look, 1f, IntRect(step, step, 60 + step, 60 + step)))
+            val moved = still.placed(Offset(-step.toFloat(), -step.toFloat()), 1f, IntSize(60, 60))
+            assertEquals(before, moved.flatMap { it.tiles })
+        }
+    }
+
+    /** Every scale of a zoom, on parts of a size that no scale makes whole pixels of. */
+    @Test
+    fun `no seam shows between the parts of a picture`() = following { still, show ->
+        val scene = object : PreviewScene by Scene(Color.Red) {
+            override val size = Size(1300f, 1300f)
+            override fun draw(scope: DrawScope, layer: String?) = scope.drawRect(Color.Red, size = size)
+        }
+        show(StillCard.Wanted(look(scene), 1f, IntRect(0, 0, 60, 60)))
+        for (step in 0..40) {
+            val scale = 0.8f + step * 0.013f
+            for (at in listOf(490f, 1000f)) {
+                val image = ImageBitmap(60, 60)
+                CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(60f, 60f)) {
+                    still.drawOn(this, Offset(-at * scale, -at * scale), scale)
+                }
+                val pixels = image.toPixelMap()
+                assertEquals(setOf(Color.Red), (0 until 3600).mapTo(HashSet()) { pixels[it % 60, it / 60] }, "scale $scale at $at")
+            }
+        }
     }
 }

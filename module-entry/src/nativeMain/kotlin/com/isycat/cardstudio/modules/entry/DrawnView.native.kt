@@ -1,8 +1,9 @@
-@file:OptIn(InternalComposeUiApi::class, ExperimentalForeignApi::class)
+@file:OptIn(InternalComposeUiApi::class)
 
 package com.isycat.cardstudio.modules.entry
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -30,14 +31,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.enableSavedStateHandles
 import androidx.navigationevent.NavigationEventInput
+import com.isycat.cardstudio.cards.LocalPictureStage
 import com.isycat.cardstudio.modules.ViewInput
 import com.isycat.cardstudio.modules.ViewModifiers
 import com.isycat.cardstudio.modules.ViewPicture
 import com.isycat.cardstudio.modules.ViewPlace
 import com.isycat.cardstudio.modules.ViewSize
-import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
@@ -45,16 +45,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
-import org.jetbrains.skia.Bitmap
-import org.jetbrains.skia.Canvas
-import org.jetbrains.skia.ColorAlphaType
-import org.jetbrains.skia.ColorType
-import org.jetbrains.skia.ImageInfo
-import org.jetbrains.skia.Picture
 import org.jetbrains.skia.PictureRecorder
 import org.jetbrains.skia.Rect
 import kotlin.coroutines.ContinuationInterceptor
-import kotlin.experimental.ExperimentalNativeApi
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
 
@@ -70,9 +63,17 @@ internal expect fun nameOf(icon: PointerIcon): String
 /** What Compose's own windows give with a wheel's turn, for what reads the system's setting there. */
 internal expect fun nativeWheel(wheel: ViewInput.Wheel): Any?
 
-/** Compose drawn by the processor in the module's memory. All of it is on [thread], the interface's. */
-private class PictureView(thread: ContinuationInterceptor, private val pointer: (String) -> Unit, content: @Composable () -> Unit) :
-    DrawnView {
+/**
+ * Compose drawn by the processor in the module's memory. All of it but the painting is on [thread], the interface's.
+ *
+ * The program is given what changed: the tiles painted otherwise than before, and where the pictures on the [stage] are,
+ * which nothing is painted for. It has those at once, also while tiles are painted.
+ */
+private class PictureView(
+    private val thread: ContinuationInterceptor,
+    private val pointer: (String) -> Unit,
+    content: @Composable () -> Unit,
+) : DrawnView {
     private inner class Window : WindowInfo {
         override var isWindowFocused by mutableStateOf(false)
         override var containerSize by mutableStateOf(IntSize.Zero)
@@ -122,33 +123,46 @@ private class PictureView(thread: ContinuationInterceptor, private val pointer: 
     )
     private val start = TimeSource.Monotonic.markNow()
     private var shape: ViewSize? = null
-    private var bitmap = Bitmap()
-    private var drawn: ViewPicture? = null
+    private val stage = Stage(::placed)
+    private val painted = Tiles()
+
+    /** Counts what the program has not seen yet. */
     private var number = 0L
+
+    /** The painting under way, which goes on when the program gives up its request. */
+    private var painting: Job? = null
 
     init {
         owner.navigationEventDispatcher.addInput(back)
-        scene.setContent { content() }
+        scene.setContent { CompositionLocalProvider(LocalPictureStage provides stage, content) }
         owner.enableSavedStateHandles()
         owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
     }
 
     private var asked: Job? = null
 
+    private fun placed() {
+        number++
+        wanted.trySend(Unit)
+    }
+
     override suspend fun picture(size: ViewSize, after: Long): ViewPicture = coroutineScope {
         // The program gave up the request before, which may not have ended here yet.
         asked?.cancelAndJoin()
         asked = coroutineContext.job
+        // It has read what it was given.
+        stage.release()
         resize(size)
         while (true) {
-            if (!wants) {
-                drawn?.takeIf { it.number != after }?.let { return@coroutineScope it }
+            // The first picture of a size has all of it.
+            if (number > after && painted.are(size)) return@coroutineScope painted.since(after, number, stage.placed)
+            if (wants && painting == null) {
+                if (frame()) continue
+                // What waits for a frame is run at a screen's pace, though it draws nothing.
+                delay(FRAME)
+            } else {
                 wanted.receive()
-                continue
             }
-            if (frame()) return@coroutineScope checkNotNull(drawn)
-            // What waits for a frame is run at a screen's pace, though it draws nothing.
-            delay(FRAME)
         }
         error("the loop ends with a picture")
     }
@@ -166,8 +180,8 @@ private class PictureView(thread: ContinuationInterceptor, private val pointer: 
         invalidated()
     }
 
-    /** Runs a frame; whether it drew a new picture. */
-    private suspend fun frame(): Boolean {
+    /** Runs a frame; whether it has something painted. */
+    private fun frame(): Boolean {
         wants = false
         val now = start.elapsedNow().inWholeNanoseconds
         recomposer.performFrame(now)
@@ -177,54 +191,26 @@ private class PictureView(thread: ContinuationInterceptor, private val pointer: 
         recomposer.performFrame(now)
         scene.measureAndLayout()
         stale = false
-        draw()
+        paint(checkNotNull(shape))
         if (scene.hasInvalidations()) invalidated()
         return true
     }
 
-    private suspend fun draw() {
-        val size = checkNotNull(shape)
-        if (bitmap.width != size.width || bitmap.height != size.height) {
-            drawn = null
-            bitmap.close()
-            bitmap = Bitmap()
-            val info = ImageInfo(size.width, size.height, ColorType.BGRA_8888, ColorAlphaType.PREMUL)
-            check(bitmap.allocPixels(info, info.minRowBytes)) { "no memory for ${size.width} by ${size.height} pixels" }
-        }
+    private fun paint(size: ViewSize) {
         val recorder = PictureRecorder()
         scene.draw(recorder.beginRecording(Rect.makeWH(size.width.toFloat(), size.height.toFloat())).asComposeCanvas())
         val picture = recorder.finishRecordingAsPicture()
-        try {
-            paint(picture, size)
-        } finally {
-            picture.close()
-            recorder.close()
-        }
-        val pixels = checkNotNull(bitmap.peekPixels()) { "the picture has no pixels" }
-        drawn = ViewPicture(++number, pixels.addr.toLong(), size.width, size.height)
-    }
-
-    /** Paints [picture] in bands, on as many threads as the computer has to spare: a large window takes one of them too long. */
-    private suspend fun paint(picture: Picture, size: ViewSize) = coroutineScope {
-        val bands = Channel<Int>(BANDS)
-        repeat(BANDS) { bands.trySend(it) }
-        bands.close()
-        repeat(THREADS) {
-            launch(Dispatchers.Default) {
-                val canvas = Canvas(bitmap)
-                for (band in bands) {
-                    val saved = canvas.save()
-                    canvas.clipRect(Rect.makeLTRB(0f, edge(band, size), size.width.toFloat(), edge(band + 1, size)))
-                    canvas.clear(0)
-                    canvas.drawPicture(picture)
-                    canvas.restoreToCount(saved)
-                }
-                canvas.close()
+        recorder.close()
+        painting = CoroutineScope(thread).launch {
+            try {
+                if (painted.paint(picture, size, number + 1)) number++
+            } finally {
+                picture.close()
+                painting = null
+                wanted.trySend(Unit)
             }
         }
     }
-
-    private fun edge(band: Int, size: ViewSize) = (size.height * band / BANDS).toFloat()
 
     override fun input(input: ViewInput) = when (input) {
         is ViewInput.Pointer -> turn(input)
@@ -279,22 +265,23 @@ private class PictureView(thread: ContinuationInterceptor, private val pointer: 
         owner.viewModelStore.clear()
         scene.close()
         recomposer.close()
-        // What still paints in it ends first.
-        val painting = asked ?: return bitmap.close()
-        painting.invokeOnCompletion { bitmap.close() }
+        asked?.cancel()
+        // What still paints ends first.
+        val painting = painting ?: return freed()
+        painting.invokeOnCompletion { freed() }
         painting.cancel()
+    }
+
+    private fun freed() {
+        painted.close()
+        stage.close()
     }
 
     private object Pressed
 
     private companion object {
-        val FRAME = 16.milliseconds
-        const val BANDS = 24
-        const val MOST_THREADS = 8
+        val FRAME = 4.milliseconds
         const val BACK = 3
         const val FORWARD = 4
-
-        @OptIn(ExperimentalNativeApi::class)
-        val THREADS = Platform.getAvailableProcessors().coerceIn(1, MOST_THREADS)
     }
 }

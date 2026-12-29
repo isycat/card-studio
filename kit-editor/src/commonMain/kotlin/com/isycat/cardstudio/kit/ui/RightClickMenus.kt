@@ -29,13 +29,13 @@ internal fun <C : Any> cardMenu(session: CardSession<C>, card: CardView<C, *>, f
 private fun anywhere(session: CardSession<*>): List<MenuEntry> {
     val actions = session.actions
     return listOfNotNull(
-        MenuItem("Paste", DittoIcons.ContentPaste, "Ctrl V", onClick = { actions.paste() }),
+        MenuItem("Paste", DittoIcons.ContentPaste, "Ctrl+V", onClick = { actions.paste() }),
         MenuItem("Add picture…", KitIcons.AddPicture, onClick = actions::addPicture),
-        MenuItem("Reload pictures", DittoIcons.Refresh, "Ctrl R", onClick = actions::reloadPictures),
+        MenuItem("Reload pictures", DittoIcons.Refresh, "Ctrl+R", onClick = actions::reloadPictures),
         MenuLine,
         actions.sheet?.let { MenuItem("Send to sheet", KitIcons.Send, onClick = actions::sendToSheet) },
         MenuItem("Export", KitIcons.Export, submenu = { exports(session) }, onClick = {}),
-        MenuItem("Fit the card", keys = "Ctrl 0", onClick = session.view::fit),
+        MenuItem("Fit the card", keys = "Ctrl+0", onClick = session.view::fit),
     )
 }
 

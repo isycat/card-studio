@@ -1,5 +1,6 @@
 package com.isycat.cardstudio.modules
 
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.PointerEventType
 import com.isycat.editormodule.services.MessageReader
 import com.isycat.editormodule.services.MessageWriter
@@ -8,11 +9,23 @@ import com.isycat.editormodule.services.MessageWriter
 data class ViewSize(val width: Int, val height: Int, val density: Float, val fontScale: Float)
 
 /**
- * A view as it is drawn: rows from the top, [width] pixels each with nothing between them, each pixel four bytes, blue, green,
- * red and alpha, the colours multiplied by the alpha. They start at [address] in the process, which the program and the module
- * share.
+ * What changed of a view of [width] by [height] pixels: the [tiles] painted since the picture the program has, and the
+ * [placed] pictures, all that show under the tiles, the lowest first.
  */
-class ViewPicture(val number: Long, val address: Long, val width: Int, val height: Int)
+class ViewPicture(val number: Long, val width: Int, val height: Int, val tiles: List<ViewTile>, val placed: List<ViewPlaced>)
+
+/**
+ * Pixels at [x], [y], [width] by [height] of them: rows from the top, [rowBytes] from one to the next, each pixel four bytes,
+ * blue, green, red and alpha, the colours multiplied by the alpha. They start at [address] in the process, which the program
+ * and the module share; 0 where nothing is drawn.
+ */
+class ViewTile(val x: Int, val y: Int, val width: Int, val height: Int, val address: Long, val rowBytes: Int)
+
+/**
+ * A finished picture under a view's tiles, as PlacedPicture has it. The pixels of a part never change under its id in
+ * [ids], so the program copies each once.
+ */
+class ViewPlaced(val ids: List<Long>, val tiles: List<ViewTile>, val left: Float, val top: Float, val scale: Float, val hole: Rect?)
 
 /** Something the person did in a view. [modifiers] are the keys and locks held ([ViewModifiers]). */
 sealed interface ViewInput {
@@ -69,6 +82,47 @@ internal fun MessageWriter.size(size: ViewSize) {
 }
 
 internal fun MessageReader.size() = ViewSize(int(), int(), float(), float())
+
+private fun MessageWriter.tile(tile: ViewTile) {
+    int(tile.x)
+    int(tile.y)
+    int(tile.width)
+    int(tile.height)
+    long(tile.address)
+    int(tile.rowBytes)
+}
+
+private fun MessageReader.tile() = ViewTile(int(), int(), int(), int(), long(), int())
+
+internal fun MessageWriter.picture(picture: ViewPicture) {
+    long(picture.number)
+    int(picture.width)
+    int(picture.height)
+    list(picture.tiles) { tile(it) }
+    list(picture.placed) { placed ->
+        list(placed.ids) { long(it) }
+        list(placed.tiles) { tile(it) }
+        float(placed.left)
+        float(placed.top)
+        float(placed.scale)
+        maybe(placed.hole) {
+            float(it.left)
+            float(it.top)
+            float(it.right)
+            float(it.bottom)
+        }
+    }
+}
+
+internal fun MessageReader.picture() = ViewPicture(
+    long(),
+    int(),
+    int(),
+    list { tile() },
+    list {
+        ViewPlaced(list { long() }, list { tile() }, float(), float(), float(), maybe { Rect(float(), float(), float(), float()) })
+    },
+)
 
 internal fun MessageWriter.input(input: ViewInput) {
     boolean(input is ViewInput.Pointer)

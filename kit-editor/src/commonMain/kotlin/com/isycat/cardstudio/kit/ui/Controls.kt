@@ -1,16 +1,9 @@
 package com.isycat.cardstudio.kit.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -23,8 +16,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.isycat.compose.ditto.Button
 import com.isycat.compose.ditto.ButtonKind
+import com.isycat.compose.ditto.Card
+import com.isycat.compose.ditto.CardKind
 import com.isycat.compose.ditto.Ditto
-import com.isycat.compose.ditto.DittoIcons
 import com.isycat.compose.ditto.IconButton
 import com.isycat.compose.ditto.IconSize
 import com.isycat.compose.ditto.MenuEntry
@@ -56,18 +50,23 @@ internal val LocalUnlabelled = staticCompositionLocalOf { false }
 @Composable
 fun Unlabelled(content: @Composable () -> Unit) = CompositionLocalProvider(LocalUnlabelled provides true, content = content)
 
-/** A labelled row of a panel: [label] in the label column, the control filling the rest. A right press on it offers [menu]. */
+/**
+ * A labelled row of a panel: [label] in the label column, the control filling the rest. A right press on it offers [menu].
+ * One whose value differs from its default gives that default as [changed], and [onBack] puts it back.
+ */
 @Composable
 fun SettingRow(
     label: String,
     modifier: Modifier = Modifier,
     menu: (() -> List<MenuEntry>)? = null,
+    changed: String? = null,
+    onBack: () -> Unit = {},
     content: @Composable RowScope.() -> Unit,
 ) = CompositionLocalProvider(LocalControlName provides label) {
     if (LocalUnlabelled.current) {
         Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, content = content)
     } else {
-        PropertyRow(label, modifier, menu = menu, wraps = true, value = content)
+        PropertyRow(label, modifier, changed, onBack, menu = menu, wraps = true, value = content)
     }
 }
 
@@ -90,25 +89,7 @@ fun SmallTextButton(label: String, icon: ImageVector? = null, modifier: Modifier
 fun AddButton(label: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) =
     Button(label, onClick, modifier, icon = icon)
 
-/** A small dot marking a setting changed from the card's or the design's default. */
+/** What one of several like things on a card says of itself (an attack, an ability): outlined while it's [picked]. */
 @Composable
-fun ChangedDot() {
-    Box(Modifier.size(DOT).background(Ditto.colors.warning, CircleShape))
-}
-
-/** What one of several like things on a card says of itself (an attack, an ability): filled and lifted while it's [picked]. */
-@Composable
-fun SettingCard(picked: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val ground = if (picked) Ditto.colors.primaryContainer else Ditto.colors.card
-    Column(
-        modifier.fillMaxWidth().background(ground, RoundedCornerShape(CARD_CORNER)).heightIn(min = ControlHeight).padding(CARD_PADDING),
-        verticalArrangement = Arrangement.spacedBy(Ditto.sizes.gap),
-    ) { content() }
-}
-
-/** The icon that opens a list, at a control's end. */
-internal val OpensList: ImageVector get() = DittoIcons.KeyboardArrowDown
-
-private val DOT = 6.dp
-private val CARD_CORNER = 12.dp
-private val CARD_PADDING = 8.dp
+fun SettingCard(picked: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) =
+    Card(modifier.fillMaxWidth(), kind = CardKind.Item, chosen = picked) { content() }

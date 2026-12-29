@@ -1,22 +1,23 @@
 package com.isycat.cardstudio.kit.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -44,14 +45,12 @@ import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.round
+import com.isycat.cardstudio.cards.LocalPictureStage
 import com.isycat.cardstudio.kit.card.CardHitMap
 import com.isycat.cardstudio.kit.editor.CardDocument
 import com.isycat.cardstudio.kit.editor.CardSession
@@ -60,9 +59,7 @@ import com.isycat.cardstudio.kit.editor.SceneBuilder
 import com.isycat.cardstudio.kit.platform.oneThread
 import com.isycat.compose.ditto.ContextMenu
 import com.isycat.compose.ditto.Ditto
-import com.isycat.compose.ditto.Text
 import kotlin.math.pow
-import kotlin.math.roundToInt
 
 /** Test tag of the preview, used by screenshot tests. */
 const val PREVIEW_TAG = "card-preview"
@@ -185,14 +182,14 @@ internal fun <C : Any, S : Any> CardPreviewPane(session: CardSession<C>, card: C
     val layers = card.layers(document.shown)
     val shown = document.shownLayers.within(layers)
     var pane by remember { mutableStateOf(IntSize.Zero) }
-    // The browser's one thread is where the graphics card draws, which draws the card itself in time.
-    val look = first?.let { CardLook(it, shown, layers, colors.surfaceHighest.takeIf { !shown.cardOnly }, LocalDensity.current.density) }
-    val still = if (oneThread) null else rememberStillCard(card.scenes.dispatcher, look, view, pane)
-    val scene = first?.let { still?.measured(it) ?: it }
+    val density = LocalDensity.current.density
+    val look = first?.let { CardLook(it, shown, layers, colors.surfaceHighest.takeIf { !shown.cardOnly }, density, colors.onSurface) }
+    val still = rememberStillCard(card.scenes.dispatcher, look, view, pane)
+    val scene = first?.let(still::measured)
     val current by rememberUpdatedState(scene)
-    val hoverAt = pointer?.let(view::toCard)
-    val hoveredPart = hoverAt?.let { scene?.partAt(it) }
-    val hoveredField = hoverAt?.let { scene?.fieldAt(it, hoveredPart) }
+    // The view and the pointer move many times before another part is under the pointer.
+    val hovered by remember { derivedStateOf(structuralEqualityPolicy()) { pointer?.let { current?.under(view.toCard(it)) } } }
+    val hoveredField = hovered?.field
 
     // Where the right button was pressed last: the pointer has left the card for the menu by the time that opens.
     var pressed by remember { mutableStateOf(Offset.Zero) }
@@ -289,49 +286,81 @@ internal fun <C : Any, S : Any> CardPreviewPane(session: CardSession<C>, card: C
                 val edited = document.onCard
                 val editedAt = edited.field?.let { f -> edited.box?.let { scene.printedBoxAt(f, it) } }
                 val outlined = editedAt ?: (edited.field ?: document.picked)?.let { scene.printedBox(it) }
-                Canvas(Modifier.fillMaxSize()) {
+                val name = document.picked?.takeIf { edited.field == null }?.let(scene::nameOf)
+                val hoverBox = hoveredField?.let { scene.printedBoxAt(it) } ?: hovered?.box
+                val outlines = listOfNotNull(
+                    outlined?.let { Outline(it, colors.primary, dashed = false, name?.let { text -> partName(text) }) },
+                    hoverBox?.takeIf { it != outlined }?.let { Outline(it, colors.onSurface.copy(alpha = HOVER_ALPHA), dashed = true) },
+                )
+                CardPictures(still, still.has(look) || !oneThread, outlines, scene, view, pane, Modifier.fillMaxSize()) {
                     val shape = view.cardShape(scene.size, scene.cornerShare)
                     drawCardShadow(shape)
-                    if (still != null) {
-                        still.draw(this, view.origin, view.scale)
-                    } else {
-                        look?.drawGround(this, shape)
-                        onCard(view) { look?.draw(this) }
-                    }
+                    look?.drawGround(this, shape)
+                    onCard(view) { look?.draw(this) }
                     drawCardEdge(shape, colors.onSurface)
-                    outlined?.let { drawPartOutline(view.toScreen(it), colors.primary, dashed = false, shape) }
-                    val hoverBox = hoveredField?.let { scene.printedBoxAt(it) } ?: hoveredPart?.bounds
-                    if (hoverBox != null && hoverBox != outlined) {
-                        drawPartOutline(view.toScreen(hoverBox), colors.onSurface.copy(alpha = HOVER_ALPHA), dashed = true, shape)
-                    }
                 }
-                val name = document.picked?.takeIf { edited.field == null }?.let(scene::nameOf)
-                if (name != null && outlined != null) PartTag(name, view.toScreen(outlined), view.room.top)
                 card.onCard?.let { OnCardEditor(it, document, view, scene, focus) }
             }
         }
     }
 }
 
-/** The picked part's [name], over the top left corner of its outline round [box], or in the corner where that's above [top]. */
+/** What is under the pointer: a [field], or a part printed in [box]. */
+private data class Hovered(val field: CardHitMap.Field?, val box: Rect?)
+
+private fun PreviewScene.under(at: Offset): Hovered {
+    val part = partAt(at)
+    return Hovered(fieldAt(at, part), part?.bounds)
+}
+
+/**
+ * The [still] card, or where that is not [ready] what [live] draws, and the [outlines] over it. In a program's window they are pictures on
+ * its stage: moving them then draws nothing here.
+ */
 @Composable
-private fun PartTag(name: String, box: Rect, top: Float) {
-    Text(
-        name,
-        Modifier
-            .layout { measurable, constraints ->
-                val tag = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
-                val gap = TAG_GAP.roundToPx()
-                val above = box.top.roundToInt() - tag.height - gap
-                val inside = above < top
-                val at = if (inside) box.topLeft.round() + IntOffset(gap * 2, gap * 2) else IntOffset(box.left.roundToInt(), above)
-                layout(tag.width, tag.height) { tag.place(at) }
+private fun CardPictures(
+    still: StillCard,
+    ready: Boolean,
+    outlines: List<Outline>,
+    scene: PreviewScene,
+    view: PreviewView,
+    pane: IntSize,
+    modifier: Modifier,
+    live: DrawScope.() -> Unit,
+) {
+    val density = LocalDensity.current.density
+    val drawn = remember(density) { Outlines(density) }
+    DisposableEffect(drawn) { onDispose { drawn.close() } }
+    val lines by rememberUpdatedState(outlines)
+    val shown by rememberUpdatedState(scene)
+    val size by rememberUpdatedState(pane)
+    val pictures = {
+        still.placed(view.origin, view.scale, size) + drawn.placed(lines, shown.size, shown.cornerShare, view, still.scale ?: view.scale)
+    }
+    val stage = LocalPictureStage.current
+    if (stage == null) {
+        Canvas(modifier) {
+            if (ready) return@Canvas pictures().forEach { it.drawOn(this) }
+            live()
+            drawn.placed(lines, shown.size, shown.cornerShare, view, view.scale).forEach { it.drawOn(this) }
+        }
+    } else {
+        LaunchedEffect(stage, still, drawn) {
+            try {
+                snapshotFlow(pictures).collect(stage::show)
+            } finally {
+                stage.show(emptyList())
             }
-            .background(Ditto.colors.primaryContainer, CircleShape)
-            .padding(horizontal = 8.dp, vertical = 2.dp),
-        Ditto.type.label,
-        Ditto.colors.onPrimaryContainer,
-    )
+        }
+    }
+}
+
+@Composable
+private fun partName(name: String): PartName {
+    val colors = Ditto.colors
+    val style = Ditto.type.label.copy(color = colors.onPrimaryContainer)
+    val measurer = rememberTextMeasurer()
+    return remember(name, style, colors, measurer) { PartName(measurer.measure(name, style, maxLines = 1), colors.primaryContainer) }
 }
 
 private fun <C : Any> CardSession<C>.sayMoved(pictures: PictureLayers<C>, index: Int) {
@@ -383,4 +412,3 @@ private const val HOVER_ALPHA = 0.7f
 private const val PICTURE_WHEEL_STEP = 1.06
 const val MIN_PICTURE_SCALE = 0.05
 const val MAX_PICTURE_SCALE = 20.0
-private val TAG_GAP = 8.dp

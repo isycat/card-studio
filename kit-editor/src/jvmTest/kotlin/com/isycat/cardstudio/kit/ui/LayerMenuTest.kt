@@ -16,7 +16,7 @@ class LayerMenuTest {
     @Test
     fun `entries toggle on their own, and the chip says what shows`() = runSkikoComposeUiTest {
         val session = testSession()
-        setContent { CardChips(session, layers) }
+        setContent { CardBar(session, layers) }
         onNodeWithText("Card").performClick()
         waitForIdle()
         onNodeWithText("White layer").performClick()

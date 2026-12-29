@@ -42,13 +42,13 @@ private fun textMenu(text: TextFieldValue, onChange: (TextFieldValue) -> Unit): 
     fun copy() = runCatching { copyText(text.text.substring(chosen.min, chosen.max)) }.isSuccess
     val pasted = runCatching { clipboardContents()?.text }.getOrNull()
     return listOf(
-        MenuItem("Cut", DittoIcons.ContentCut, "Ctrl X", enabled = !chosen.collapsed, why = NOTHING_CHOSEN) { if (copy()) replaced("") },
-        MenuItem("Copy", DittoIcons.ContentCopy, "Ctrl C", enabled = !chosen.collapsed, why = NOTHING_CHOSEN) { copy() },
-        MenuItem("Paste", DittoIcons.ContentPaste, "Ctrl V", enabled = !pasted.isNullOrEmpty(), why = "The clipboard has no text.") {
+        MenuItem("Cut", DittoIcons.ContentCut, "Ctrl+X", enabled = !chosen.collapsed, why = NOTHING_CHOSEN) { if (copy()) replaced("") },
+        MenuItem("Copy", DittoIcons.ContentCopy, "Ctrl+C", enabled = !chosen.collapsed, why = NOTHING_CHOSEN) { copy() },
+        MenuItem("Paste", DittoIcons.ContentPaste, "Ctrl+V", enabled = !pasted.isNullOrEmpty(), why = "The clipboard has no text.") {
             replaced(pasted.orEmpty())
         },
         MenuLine,
-        MenuItem("Select all", keys = "Ctrl A", enabled = text.text.isNotEmpty(), why = "The field is empty.") {
+        MenuItem("Select all", keys = "Ctrl+A", enabled = text.text.isNotEmpty(), why = "The field is empty.") {
             onChange(text.copy(selection = TextRange(0, text.text.length)))
         },
     )
