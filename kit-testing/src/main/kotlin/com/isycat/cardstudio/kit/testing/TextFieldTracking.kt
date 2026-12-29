@@ -8,7 +8,7 @@ import java.io.File
  * to check its own sources with.
  */
 object TextFieldTracking {
-    private val FIELD = Regex("""\b(BasicTextField|TextField|SearchField)\(""")
+    private val FIELD = Regex("""\b(BasicTextField|TextField|TextArea|SearchField)\(""")
 
     /** The Kotlin sources under [root], tests and build output left out. */
     fun sources(root: File): List<File> = root.walkTopDown()

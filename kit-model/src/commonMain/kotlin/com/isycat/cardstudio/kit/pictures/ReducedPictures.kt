@@ -34,5 +34,5 @@ fun Canvas.drawWhole(image: Image, to: Rect, sampling: SamplingMode, paint: Pain
     val m = localToDeviceAsMatrix33.mat
     val across = to.width * sqrt(m[0] * m[0] + m[3] * m[3])
     val drawn = ReducedPictures.of(image, across)
-    drawImageRect(drawn, Rect.makeWH(drawn.width.toFloat(), drawn.height.toFloat()), to, sampling, paint, true)
+    drawPart(drawn, Rect.makeWH(drawn.width.toFloat(), drawn.height.toFloat()), to, sampling, paint)
 }

@@ -2,12 +2,12 @@ package com.isycat.cardstudio.kit.testing
 
 import java.io.File
 
-/** What draws a panel, a heading, a menu or a popup of our own; `(?<!class )` leaves a class of the same name out. */
-private val OWN = listOf("floating", "FloatingContent", "Popup", "PanelHeading", "PanelTabs", "Splitter", "outerShadow")
+/** What draws a panel, a heading, a menu, a popup or a text field of our own; `(?<!class )` leaves a class of the same name out. */
+private val OWN = listOf("floating", "FloatingContent", "Popup", "PanelHeading", "PanelTabs", "Splitter", "outerShadow", "BasicTextField")
     .associateWith { Regex("""(?<![\w])(?<!class )(?<!fun )$it\s*[({]""") }
 
 /**
- * Where the main sources of the module the test runs in draw such a part themselves, as "File.kt: part". The panels, menus and
+ * Where the main sources of the module the test runs in draw such a part themselves, as "File.kt: part". The panels, menus, text fields and
  * popups are the shared toolkit's (`com.isycat.compose.ditto`), given as `PanelSpec`, `Menu` and the like; what it lacks is
  * reported there. [allowed] are the finds that are the shared part used in its place.
  */

@@ -10,6 +10,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.isycat.cardstudio.cards.PictureTile
@@ -62,14 +64,14 @@ internal class Outlines(private val density: Float) {
         } ?: around
         val corner = Offset(floor(bounds.left), floor(bounds.top))
         val size = IntSize(ceil(bounds.right - corner.x).toInt(), ceil(bounds.bottom - corner.y).toInt())
-        val picture = recorded(size, density) {
+        val picture = recorded(IntRect(IntOffset.Zero, size), density) {
             translate(-corner.x, -corner.y) {
                 val shape: RoundRect = cardShape(Rect(Offset.Zero, card * scale), cornerShare)
                 drawPartOutline(box, outline.color, outline.dashed, shape)
                 name?.let { (its, place) -> draw(its, place) }
             }
         }
-        return Drawn(paintedAtOnce(picture, size), corner).also { picture.close() }
+        return Drawn(listOf(paintedTile(picture, IntOffset.Zero, size.width, size.height)), corner).also { picture.close() }
     }
 
     private fun DrawScope.draw(name: PartName, place: Rect) {

@@ -3,10 +3,6 @@ package com.isycat.cardstudio.kit.ui
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -20,7 +16,6 @@ import com.isycat.compose.ditto.Measure
 import com.isycat.compose.ditto.Paint
 import com.isycat.compose.ditto.Suggestion
 import com.isycat.compose.ditto.Text
-import com.isycat.compose.ditto.Tooltip
 import com.isycat.compose.ditto.NumberField as DittoNumberField
 
 // The panels' text fields: plain, numeric and colour.
@@ -37,27 +32,14 @@ fun PanelField(
     suggest: ((String) -> List<Suggestion>)? = null,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
-    // A live field shows no suggestions (EDITOR-221): one with them hears each letter as a draft, and Escape puts back what was there.
-    val live = suggest == null
-    var before by remember { mutableStateOf<String?>(null) }
     Field(
         value,
-        {
-            before = null
-            onValueChange(it)
-        },
+        onValueChange,
         LocalControlName.current,
         modifier.textFieldFocus(),
         placeholder.orEmpty(),
         suggest = suggest,
-        onDraft = { typed ->
-            if (!live) {
-                val old = before ?: value
-                before = old.takeIf { typed != null }
-                onValueChange(typed ?: old)
-            }
-        },
-        live = live,
+        live = true,
         onEnter = {
             onSubmit?.invoke()
             onSubmit != null
@@ -141,24 +123,20 @@ private fun measureOf(unit: String): Measure = when (unit) {
 /** [this] with at most [decimals] places and no needless trailing zeros. */
 fun Double.shown(decimals: Int): String = plainNumber(this, decimals)
 
-/**
- * A colour, `#RRGGBB` or `#RRGGBBAA`; null is no colour of its own, and [emptyLabel] says in a tooltip what shows then. The shared
- * field reads "None" for that (EDITOR-220).
- */
+/** A colour, `#RRGGBB` or `#RRGGBBAA`; null is no colour of its own, which the field shows as [emptyLabel]. */
 @Composable
 fun ColorField(value: String?, onChange: (String?) -> Unit, modifier: Modifier = Modifier, emptyLabel: String = "Design's own") {
     val set = { color: Color -> onChange(color.written()) }
-    Tooltip(if (value == null) emptyLabel else "", modifier) {
-        ColourField(
-            value?.let(::parseColor)?.let { Paint.Solid(it) } ?: Paint.None,
-            set,
-            LocalControlName.current,
-            Modifier.fillMaxWidth(),
-            onLive = set,
-            opacity = true,
-            onNone = { onChange(null) },
-        )
-    }
+    ColourField(
+        value?.let(::parseColor)?.let { Paint.Solid(it) } ?: Paint.None,
+        set,
+        LocalControlName.current,
+        modifier,
+        onLive = set,
+        opacity = true,
+        onNone = { onChange(null) },
+        none = emptyLabel,
+    )
 }
 
 // As a card's file has it: the opacity last, and only where it isn't whole.

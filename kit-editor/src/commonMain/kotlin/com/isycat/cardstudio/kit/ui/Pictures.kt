@@ -8,15 +8,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.isycat.cardstudio.kit.editor.CardActions
 import com.isycat.cardstudio.kit.editor.PictureStore
@@ -25,6 +36,10 @@ import com.isycat.compose.ditto.DittoIcons
 import com.isycat.compose.ditto.Icon
 import com.isycat.compose.ditto.MenuEntry
 import com.isycat.compose.ditto.MenuItem
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.skia.FilterMipmap
 import org.jetbrains.skia.FilterMode
@@ -77,6 +92,54 @@ fun PictureThumbnail(store: PictureStore<*>, source: String, size: Dp, reading: 
         } else {
             Icon(DittoIcons.Image, null, size = size / 2)
         }
+    }
+}
+
+/**
+ * Small pictures from a store for a shared list that draws its rows, as suggestions are: each source's painter draws nothing
+ * until its picture is read, and then the picture, cropped to fill its place.
+ */
+class PicturePainters internal constructor(
+    private val store: PictureStore<*>,
+    private val reading: CoroutineContext,
+    private val scope: CoroutineScope,
+) {
+    private val made = HashMap<String, Painter>()
+
+    fun of(source: String): Painter = made.getOrPut(source) {
+        val painter = StoredPicture()
+        scope.launch {
+            // A picture that has to be fetched first is tried again as the store gets more.
+            painter.image = snapshotFlow { store.version }.mapNotNull {
+                withContext(reading) { runCatching { store.picture(source)?.let(::thumbnail) }.getOrNull() }
+            }.first()
+        }
+        painter
+    }
+}
+
+/** [PicturePainters] of [store], read on [reading], the thread the store's pictures are drawn on. */
+@Composable
+fun rememberPicturePainters(store: PictureStore<*>, reading: CoroutineContext): PicturePainters {
+    val scope = rememberCoroutineScope()
+    return remember(store, reading) { PicturePainters(store, reading, scope) }
+}
+
+private class StoredPicture : Painter() {
+    var image by mutableStateOf<ImageBitmap?>(null)
+
+    override val intrinsicSize get() = Size.Unspecified
+
+    override fun DrawScope.onDraw() {
+        val image = image ?: return
+        val side = minOf(image.width, image.height)
+        drawImage(
+            image,
+            IntOffset((image.width - side) / 2, (image.height - side) / 2),
+            IntSize(side, side),
+            dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+            filterQuality = FilterQuality.High,
+        )
     }
 }
 

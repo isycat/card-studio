@@ -1,14 +1,16 @@
 package com.isycat.cardstudio.kit.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -17,26 +19,22 @@ import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.sp
 import com.isycat.cardstudio.kit.ui.TestIcons.icons
 import com.isycat.cardstudio.kit.ui.TestIcons.markup
-import com.isycat.compose.ditto.Ditto
+import com.isycat.compose.ditto.CaretOffer
+import com.isycat.compose.ditto.Suggestion
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
-class MarkupTextFieldTest {
+class SymbolTextFieldTest {
     @Test
     fun `typing a token and moving the caret through it keeps the field whole`() = runSkikoComposeUiTest {
         var text by mutableStateOf("Add ")
         setContent {
-            MarkupTextField(text, { text = it }, icons, markup::parse, Modifier.testTag("field"))
+            SymbolTextField(text, { text = it }, icons, markup::parse, Modifier.testTag("field"))
         }
-        val field = onNodeWithTag("field")
+        val field = onNode(hasSetTextAction())
         field.performClick()
         field.performTextInputSelection(TextRange(text.length))
         "[g] or [w/u] [tap]".forEach { c ->
@@ -67,9 +65,9 @@ class MarkupTextFieldTest {
     fun `backspace after an icon removes its whole token`() = runSkikoComposeUiTest {
         var text by mutableStateOf("Pay [P]")
         setContent {
-            MarkupTextField(text, { text = it }, icons, markup::parse, Modifier.testTag("field"))
+            SymbolTextField(text, { text = it }, icons, markup::parse, Modifier.testTag("field"))
         }
-        val field = onNodeWithTag("field")
+        val field = onNode(hasSetTextAction())
         field.performClick()
         field.performTextInputSelection(TextRange(text.length))
         waitForIdle()
@@ -83,7 +81,7 @@ class MarkupTextFieldTest {
         val words = listOf("Goblin", "Golem", "Gorgon")
         var text by mutableStateOf("")
         setContent {
-            MarkupTextField(
+            SymbolTextField(
                 text,
                 { text = it },
                 icons,
@@ -92,11 +90,21 @@ class MarkupTextFieldTest {
                 suggest = { t, caret ->
                     val start = t.lastIndexOf(' ', caret - 1) + 1
                     val word = t.substring(start, caret)
-                    if (word.isEmpty()) emptyList() else words.filter { it.startsWith(word) }.map { WordOffer(it, start until caret) }
+                    if (word.isEmpty()) {
+                        emptyList()
+                    } else {
+                        words.filter { it.startsWith(word) }.map {
+                            CaretOffer(
+                                Suggestion(it),
+                                start until caret,
+                                "$it ",
+                            )
+                        }
+                    }
                 },
             )
         }
-        val field = onNodeWithTag("field")
+        val field = onNode(hasSetTextAction())
         field.performClick()
         field.performTextInput("Go")
         waitForIdle()
@@ -119,31 +127,31 @@ class MarkupTextFieldTest {
     }
 
     @Test
-    fun `an icon's fillers take no room`() = runSkikoComposeUiTest {
-        var widths = emptyList<Float>()
+    fun `several lines keep each letter as it is typed, and take a value set meanwhile`() = runSkikoComposeUiTest {
+        var text by mutableStateOf("")
         setContent {
-            val measurer = rememberTextMeasurer()
-            val style = Ditto.type.body
-            widths =
-                listOf("Add [g] x", "Add [2][g] x").flatMap { text ->
-                    val shown = IconLayout(text, null, icons, markup::parse).annotated(18.sp, Color.Red)
-                    val plain = shown.text.replace(IconLayout.FILLER.toString(), "")
-                    val withoutFillers = buildAnnotatedString {
-                        var at = 0
-                        shown.spanStyles.sortedBy { it.start }.forEach { span ->
-                            if (span.item.color == Color.Transparent && span.item.fontSize == TextUnit.Unspecified) return@forEach
-                            append(shown.text.substring(at, span.start).replace(IconLayout.FILLER.toString(), ""))
-                            withStyle(span.item) { append(shown.text.substring(span.start, span.end)) }
-                            at = span.end
-                        }
-                        append(shown.text.substring(at).replace(IconLayout.FILLER.toString(), ""))
-                    }
-                    check(withoutFillers.text == plain)
-                    listOf(shown, withoutFillers).map { measurer.measure(it, style).size.width.toFloat() }
-                }
+            Column {
+                SymbolTextField(text, { text = it }, icons, markup::parse, Modifier.testTag("field"), singleLine = false)
+                SymbolTextField("", {}, icons, markup::parse, Modifier.testTag("other"))
+            }
         }
+        val field = onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("field")))
+        field.performClick()
+        field.performTextInput("Draw [g]")
         waitForIdle()
-        assertEquals(widths[0], widths[1])
-        assertEquals(widths[2], widths[3])
+        assertEquals("Draw [g]", text)
+        // Undone while the keyboard is still in the field: leaving it must not bring the typed text back.
+        text = ""
+        waitForIdle()
+        onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("other"))).performClick()
+        waitForIdle()
+        assertEquals("", text)
+    }
+
+    @Test
+    fun `the tokens that have an icon are symbols, and a press on one chooses its name`() {
+        val found = inlineSymbols("Pay [P][C] [bla]", icons, markup::parse)
+        assertEquals(listOf(4..6, 7..9), found.map { it.range })
+        assertEquals(listOf(5..5, 8..8), found.map { it.name })
     }
 }

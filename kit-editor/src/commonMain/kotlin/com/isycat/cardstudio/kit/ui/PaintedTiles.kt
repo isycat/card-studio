@@ -5,7 +5,8 @@ import androidx.compose.ui.graphics.asComposeCanvas
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.LayoutDirection
 import com.isycat.cardstudio.cards.PictureTile
 import com.isycat.cardstudio.kit.platform.oneThread
@@ -21,21 +22,21 @@ import org.jetbrains.skia.Picture
 import org.jetbrains.skia.PictureRecorder
 import org.jetbrains.skia.Rect
 
-/** How wide and high a part of a finished picture is: on one thread, what takes less than a frame to paint. */
-private val TILE = if (oneThread) 256 else 512
+/** How wide and high a part of a finished picture is. */
+internal const val TILE = 256
 private const val MOST_THREADS = 8
 
-/** What [draw] draws, kept to be painted in parts. */
-internal fun recorded(size: IntSize, density: Float, draw: DrawScope.() -> Unit): Picture {
+/** What [draw] draws in [area], kept to be painted in parts. */
+internal fun recorded(area: IntRect, density: Float, draw: DrawScope.() -> Unit): Picture {
     val recorder = PictureRecorder()
-    val canvas = recorder.beginRecording(Rect.makeWH(size.width.toFloat(), size.height.toFloat())).asComposeCanvas()
-    CanvasDrawScope().draw(Density(density), LayoutDirection.Ltr, canvas, Size(size.width.toFloat(), size.height.toFloat()), draw)
+    val bounds = Rect.makeLTRB(area.left.toFloat(), area.top.toFloat(), area.right.toFloat(), area.bottom.toFloat())
+    val canvas = recorder.beginRecording(bounds).asComposeCanvas()
+    CanvasDrawScope().draw(Density(density), LayoutDirection.Ltr, canvas, Size(area.right.toFloat(), area.bottom.toFloat()), draw)
     return recorder.finishRecordingAsPicture().also { recorder.close() }
 }
 
-/** [picture] of [size] as tiles, painted on as many threads as the computer has to spare. */
-internal suspend fun paintedTiles(picture: Picture, size: IntSize): List<PictureTile> {
-    val corners = (0 until size.height step TILE).flatMap { y -> (0 until size.width step TILE).map { x -> x to y } }
+/** The tiles of [picture] with their corners at [corners], painted on as many threads as the computer has to spare. */
+internal suspend fun paintedTiles(picture: Picture, corners: List<IntOffset>, wide: Int = TILE, high: Int = TILE): List<PictureTile> {
     val tiles = arrayOfNulls<PictureTile>(corners.size)
     val next = Channel<Int>(corners.size)
     corners.indices.forEach { next.trySend(it) }
@@ -45,7 +46,7 @@ internal suspend fun paintedTiles(picture: Picture, size: IntSize): List<Picture
             launch(Dispatchers.Default) {
                 for (tile in next) {
                     pause()
-                    tiles[tile] = corners[tile].let { (x, y) -> painted(picture, size, x, y) }
+                    tiles[tile] = paintedTile(picture, corners[tile], wide, high)
                 }
             }
         }
@@ -53,23 +54,43 @@ internal suspend fun paintedTiles(picture: Picture, size: IntSize): List<Picture
     return tiles.map { checkNotNull(it) }
 }
 
-/** [paintedTiles] of a picture that takes no time, painted here. */
-internal fun paintedAtOnce(picture: Picture, size: IntSize): List<PictureTile> =
-    (0 until size.height step TILE).flatMap { y -> (0 until size.width step TILE).map { x -> painted(picture, size, x, y) } }
-
-private fun painted(picture: Picture, size: IntSize, x: Int, y: Int): PictureTile {
+internal fun paintedTile(picture: Picture, corner: IntOffset, wide: Int = TILE, high: Int = TILE): PictureTile {
     val bitmap = Bitmap()
-    val width = minOf(TILE, size.width - x)
-    val height = minOf(TILE, size.height - y)
-    check(bitmap.allocN32Pixels(width, height)) { "no memory for $width by $height pixels" }
+    check(bitmap.allocN32Pixels(wide, high)) { "no memory for $wide by $high pixels" }
     bitmap.erase(0)
     val canvas = Canvas(bitmap)
-    canvas.translate(-x.toFloat(), -y.toFloat())
+    canvas.translate(-corner.x.toFloat(), -corner.y.toFloat())
     canvas.drawPicture(picture)
     canvas.close()
     // Unchangeable, its pixels are the picture's: they are not copied.
     bitmap.setImmutable()
-    return PictureTile(Image.makeFromBitmap(bitmap).also { bitmap.close() }, x, y)
+    return PictureTile(Image.makeFromBitmap(bitmap).also { bitmap.close() }, corner.x, corner.y)
 }
 
-internal fun List<PictureTile>.close() = forEach { it.image.close() }
+internal fun Collection<PictureTile>.close() = forEach { it.image.close() }
+
+internal fun Image.bytes(): ByteArray = checkNotNull(checkNotNull(peekPixels()) { "a tile has no pixels" }.buffer.bytes)
+
+internal fun Image.samePixels(other: Image) = bytes().contentEquals(other.bytes())
+
+/** How many of the card's pixels one of a [Sketch] is wide. */
+internal const val SKETCH = 4
+
+/** A card drawn small, to find where another differs. A change too faint to show here waits until the edit rests. */
+internal class Sketch private constructor(private val tiles: Map<IntOffset, ByteArray>) {
+    /** Whether the tile at [cell] of the card is as in [other]. */
+    fun same(other: Sketch, cell: IntOffset): Boolean = tiles[cell]?.let { its -> other.tiles[cell]?.contentEquals(its) } ?: false
+
+    companion object {
+        /** Each tile's sketch reaches a pixel past it, as smoothing does. */
+        private const val PAST = 1
+        private const val SIDE = TILE / SKETCH
+
+        suspend fun of(picture: Picture, area: IntRect): Sketch {
+            val cells = cellsOf(IntRect(area.left * SKETCH, area.top * SKETCH, area.right * SKETCH, area.bottom * SKETCH))
+            val corners = cells.map { IntOffset(it.x * SIDE - PAST, it.y * SIDE - PAST) }
+            val drawn = paintedTiles(picture, corners, SIDE + 2 * PAST, SIDE + 2 * PAST)
+            return Sketch(cells.zip(drawn) { cell, tile -> cell to tile.image.bytes() }.toMap()).also { drawn.close() }
+        }
+    }
+}

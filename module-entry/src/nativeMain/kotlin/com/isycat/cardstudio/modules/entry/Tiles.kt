@@ -61,8 +61,8 @@ internal class Tiles {
     /** Whether there is a picture of [size]. */
     fun are(size: ViewSize) = front != null && this.size == size
 
-    /** Paints [picture] at [size] as picture [number], and says whether that is another than before. */
-    suspend fun paint(picture: Picture, size: ViewSize, number: Long): Boolean {
+    /** Paints [picture] at [size] as the picture that [number] gives once it is painted, and says whether that is another than before. */
+    suspend fun paint(picture: Picture, size: ViewSize, number: () -> Long): Boolean {
         val before = front.takeIf { this.size?.width == size.width && this.size?.height == size.height }
         if (before == null) {
             back?.bitmap?.close()
@@ -95,7 +95,7 @@ internal class Tiles {
         val resized = this.size != size
         this.size = size
         empty = clear
-        for (tile in differs.indices) if (differs[tile]) changed[tile] = number
+        for (tile in differs.indices) if (differs[tile]) changed[tile] = number()
         back = before
         front = into
         return resized || differs.any { it }

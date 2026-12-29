@@ -45,6 +45,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import org.jetbrains.skia.Picture
 import org.jetbrains.skia.PictureRecorder
 import org.jetbrains.skia.Rect
 import kotlin.coroutines.ContinuationInterceptor
@@ -132,6 +133,9 @@ private class PictureView(
     /** The painting under way, which goes on when the program gives up its request. */
     private var painting: Job? = null
 
+    /** The newest frame's drawing, where the one before it is still painted. */
+    private var next: Picture? = null
+
     init {
         owner.navigationEventDispatcher.addInput(back)
         scene.setContent { CompositionLocalProvider(LocalPictureStage provides stage, content) }
@@ -156,9 +160,10 @@ private class PictureView(
         while (true) {
             // The first picture of a size has all of it.
             if (number > after && painted.are(size)) return@coroutineScope painted.since(after, number, stage.placed)
-            if (wants && painting == null) {
-                if (frame()) continue
-                // What waits for a frame is run at a screen's pace, though it draws nothing.
+            // Also while tiles are painted: a zoom moves the card's pictures at once, and what it writes in a panel comes after.
+            if (wants) {
+                if (frame() && (next == null || number > after)) continue
+                // What waits for a frame is run at a screen's pace, though it draws nothing, or nothing that is painted yet.
                 delay(FRAME)
             } else {
                 wanted.receive()
@@ -191,24 +196,34 @@ private class PictureView(
         recomposer.performFrame(now)
         scene.measureAndLayout()
         stale = false
-        paint(checkNotNull(shape))
+        draw(checkNotNull(shape))
         if (scene.hasInvalidations()) invalidated()
         return true
     }
 
-    private fun paint(size: ViewSize) {
+    private fun draw(size: ViewSize) {
         val recorder = PictureRecorder()
         scene.draw(recorder.beginRecording(Rect.makeWH(size.width.toFloat(), size.height.toFloat())).asComposeCanvas())
         val picture = recorder.finishRecordingAsPicture()
         recorder.close()
+        next?.close()
+        next = picture
+        if (painting == null) paintNext()
+    }
+
+    private fun paintNext() {
+        val picture = next ?: return
+        val size = checkNotNull(shape)
+        next = null
         painting = CoroutineScope(thread).launch {
             try {
-                if (painted.paint(picture, size, number + 1)) number++
+                if (painted.paint(picture, size) { number + 1 }) number++
             } finally {
                 picture.close()
                 painting = null
                 wanted.trySend(Unit)
             }
+            paintNext()
         }
     }
 
@@ -266,6 +281,8 @@ private class PictureView(
         scene.close()
         recomposer.close()
         asked?.cancel()
+        next?.close()
+        next = null
         // What still paints ends first.
         val painting = painting ?: return freed()
         painting.invokeOnCompletion { freed() }

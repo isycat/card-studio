@@ -13,6 +13,8 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -26,6 +28,9 @@ import kotlin.math.roundToInt
 @Immutable
 class FieldIcon(val image: ImageBitmap, val tinted: Boolean) {
     val aspect: Float = image.width.toFloat() / image.height
+
+    /** [image] as a shared control draws it. */
+    val painter: Painter = BitmapPainter(image, filterQuality = FilterQuality.High)
 
     /** Draws the icon filling [rect], in [tint] if it takes the text's colour. */
     fun draw(scope: DrawScope, rect: Rect, tint: Color) = scope.drawImage(

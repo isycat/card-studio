@@ -152,10 +152,10 @@ private const val FOCUS_FRAMES = 10
 // Narrower than this, the panels would cover the card, so they start hidden.
 private val NARROW = 960.dp
 
-private val EDGE = 16.dp
+private val EDGE = 10.dp
 private val BETWEEN = 8.dp
 
 // What stands along the top (the menus) and the foot (what was done, the sheet button) of the card's room.
 private val CHIPS = 60.dp
-private val FOOT = 72.dp
+private val FOOT = 66.dp
 private val SHEET_BUTTON = 240.dp

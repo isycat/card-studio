@@ -67,7 +67,7 @@ class StillCardTest {
             test(still) { asked ->
                 wanted = asked
                 Snapshot.sendApplyNotifications()
-                while (!still.ready(asked)) delay(5)
+                while (!still.ready(asked) || !still.rested) delay(5)
                 delay(50)
             }
         }
@@ -99,8 +99,8 @@ class StillCardTest {
             assertEquals(Color.Red, shown(still, Offset.Zero, 1f + step / 10f), "the picture before it shows meanwhile")
             delay(5)
         }
+        assertEquals(before, scene.drawn)
         show(wanted!!)
-        assertEquals(1, scene.drawn - before)
     }
 
     @Test
@@ -122,6 +122,40 @@ class StillCardTest {
         assertEquals(Color.Blue, shown(still, Offset(0f, -140f), 1f))
         // The picture is painted in parts: none is left out.
         assertEquals(List(200) { Color.Blue }, column(still))
+    }
+
+    /** A card with a mark that an edit moves, over a ground that stays. */
+    private class Marked(val at: Float) : PreviewScene by Scene(Color.Red) {
+        override val size = Size(1000f, 1400f)
+
+        override fun draw(scope: DrawScope, layer: String?) {
+            scope.drawRect(Color.Red, size = size)
+            scope.drawRect(Color.Blue, Offset(at, 300f), Size(40f, 40f))
+        }
+    }
+
+    private fun pixels(still: StillCard): List<Int> {
+        val image = ImageBitmap(1000, 1400)
+        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(1000f, 1400f)) { still.drawOn(this, Offset.Zero, 1f) }
+        return image.toPixelMap().buffer.toList()
+    }
+
+    @Test
+    fun `an edit paints only the parts that change, and comes out as a whole drawing`() = following { still, show ->
+        val area = IntRect(0, 0, 1000, 1400)
+        show(StillCard.Wanted(look(Marked(300f)), 1f, area))
+        val before = still.placed(Offset.Zero, 1f, IntSize(1000, 1400)).last().tiles
+        // The mark goes from one part to the next.
+        val edited = StillCard.Wanted(look(Marked(600f)), 1f, area)
+        wanted = edited
+        Snapshot.sendApplyNotifications()
+        while (!still.ready(edited)) delay(1)
+        val step = still.placed(Offset.Zero, 1f, IntSize(1000, 1400)).last().tiles
+        assertEquals(2, step.count { it !in before })
+        val shown = pixels(still)
+        show(edited)
+        assertEquals(step.toSet(), still.placed(Offset.Zero, 1f, IntSize(1000, 1400)).last().tiles.toSet())
+        assertEquals(pixels(still), shown)
     }
 
     private fun column(still: StillCard): List<Color> {
