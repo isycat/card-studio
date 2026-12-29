@@ -1,12 +1,14 @@
 package com.isycat.cardstudio.cards
 
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toSkiaRect
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.SamplingMode
 import kotlin.math.roundToInt
@@ -25,21 +27,24 @@ data class PlacedPicture(val tiles: List<PictureTile>, val left: Float, val top:
 
     private fun down(y: Int) = (top + y * scale).roundToInt().toFloat()
 
-    fun drawOn(scope: DrawScope) {
-        val hole = hole ?: return scope.drawTiles()
-        scope.clipRect(hole.left, hole.top, hole.right, hole.bottom, ClipOp.Difference) { drawTiles() }
+    /** Where [tile] is in the view. */
+    fun place(tile: PictureTile) = Rect(across(tile.x), down(tile.y), across(tile.x + tile.image.width), down(tile.y + tile.image.height))
+
+    /** Draws what of it is inside [bounds] of the view: whole tiles, which may reach beyond. */
+    fun drawOn(scope: DrawScope, bounds: Rect = Rect(Offset.Zero, scope.size)) {
+        val hole = hole ?: return scope.drawTiles(bounds)
+        scope.clipRect(hole.left, hole.top, hole.right, hole.bottom, ClipOp.Difference) { drawTiles(bounds) }
     }
 
-    private fun DrawScope.drawTiles() = drawIntoCanvas { canvas ->
-        val view = SkiaRect.makeWH(size.width, size.height)
+    private fun DrawScope.drawTiles(bounds: Rect) = drawIntoCanvas { canvas ->
         for (tile in tiles) {
-            val place = SkiaRect.makeLTRB(across(tile.x), down(tile.y), across(tile.x + tile.image.width), down(tile.y + tile.image.height))
-            if (place.intersect(view) == null) continue
+            val place = place(tile)
+            if (!place.overlaps(bounds)) continue
             if (scale == 1f) {
                 canvas.nativeCanvas.drawImage(tile.image, place.left, place.top)
             } else {
                 val whole = SkiaRect.makeWH(tile.image.width.toFloat(), tile.image.height.toFloat())
-                canvas.nativeCanvas.drawImageRect(tile.image, whole, place, SamplingMode.LINEAR, null, true)
+                canvas.nativeCanvas.drawImageRect(tile.image, whole, place.toSkiaRect(), SamplingMode.LINEAR, null, true)
             }
         }
     }

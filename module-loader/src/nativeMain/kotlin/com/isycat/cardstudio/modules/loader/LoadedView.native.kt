@@ -21,6 +21,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
@@ -153,6 +156,7 @@ internal class Drawn(private val document: LoadedDocument) {
     private val tiles = HashMap<IntOffset, Image>()
     private val parts = HashMap<Long, PictureTile>()
     private var placed = emptyList<PlacedPicture>()
+    private val content = ViewContent()
 
     /** The size of [tiles] together. */
     private var size = IntSize.Zero
@@ -183,25 +187,38 @@ internal class Drawn(private val document: LoadedDocument) {
 
     fun drawOn(scope: DrawScope) {
         if (number == 0L) return
-        placed.forEach { it.drawOn(scope) }
-        scope.drawIntoCanvas { canvas ->
-            for ((at, image) in tiles) canvas.nativeCanvas.drawImage(image, at.x.toFloat(), at.y.toFloat())
+        content.drawOn(scope) { bounds ->
+            placed.forEach { it.drawOn(this, bounds) }
+            drawIntoCanvas { canvas ->
+                for ((at, image) in tiles) {
+                    val corner = Offset(at.x.toFloat(), at.y.toFloat())
+                    if (bounds.overlaps(Rect(corner, Size(image.width.toFloat(), image.height.toFloat())))) {
+                        canvas.nativeCanvas.drawImage(image, corner.x, corner.y)
+                    }
+                }
+            }
         }
     }
 
     private fun show(picture: ViewPicture) {
         val now = IntSize(picture.width, picture.height)
-        if (now != size) clear()
+        if (now != size) {
+            clear()
+            content.changed(Rect(0f, 0f, maxOf(now.width, size.width).toFloat(), maxOf(now.height, size.height).toFloat()))
+        }
         size = now
         for (tile in picture.tiles) {
             val at = IntOffset(tile.x, tile.y)
             tiles.remove(at)?.close()
             if (tile.address != 0L) tiles[at] = tile.copied()
+            content.changed(Rect(tile.x.toFloat(), tile.y.toFloat(), (tile.x + tile.width).toFloat(), (tile.y + tile.height).toFloat()))
         }
+        val before = placed
         placed = picture.placed.map { its ->
             val shown = its.ids.zip(its.tiles) { id, tile -> parts.getOrPut(id) { PictureTile(tile.copied(), tile.x, tile.y) } }
             PlacedPicture(shown, its.left, its.top, its.scale, its.hole)
         }
+        changesBetween(before, placed).forEach(content::changed)
         val ids = picture.placed.flatMapTo(HashSet()) { it.ids }
         for (id in parts.keys.filter { it !in ids }) parts.remove(id)?.image?.close()
         number = picture.number

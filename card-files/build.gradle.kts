@@ -9,6 +9,7 @@ group = "com.isycat.cardstudio"
 
 // The editor host's version (gradle/host.gradle.kts).
 val editorHost: String by rootProject.extra
+val composeVersion = rootProject.extra["compose"] as String
 
 kotlin {
     jvmToolchain(21)
@@ -30,6 +31,8 @@ kotlin {
         commonMain.dependencies {
             // FileDocumentType, which a card file type is one of.
             api("com.isycat:editor-module-api-ui:$editorHost")
+            // For all that is built on this: the host brings an older one.
+            api("com.isycat.compose:ui:$composeVersion")
         }
     }
 }

@@ -9,7 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.asComposeCanvas
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -38,6 +37,7 @@ import com.isycat.cardstudio.modules.ViewPicture
 import com.isycat.cardstudio.modules.ViewPlace
 import com.isycat.cardstudio.modules.ViewSize
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
@@ -112,6 +112,7 @@ private class PictureView(
         registerSkikoComposeImplementation()
     }
 
+    private val changes = ViewChanges()
     private val recomposer = FrameRecomposer(thread, ::want)
     private val empty = PlatformContext.Empty()
     private val scene = CanvasLayersComposeScene(
@@ -212,10 +213,12 @@ private class PictureView(
         val recorder = PictureRecorder()
         // Each tile runs only the drawing that touches it.
         val places = RTreeFactory()
-        scene.draw(recorder.beginRecording(Rect.makeWH(size.width.toFloat(), size.height.toFloat()), places).asComposeCanvas())
+        val canvas = recorder.beginRecording(Rect.makeWH(size.width.toFloat(), size.height.toFloat()), places)
+        val areas = changes.draw(canvas, size, scene::draw)
         val picture = recorder.finishRecordingAsPicture()
         recorder.close()
         places.close()
+        painted.changed(size, areas)
         next?.close()
         next = picture
         if (painting == null) paintNext()
@@ -225,7 +228,8 @@ private class PictureView(
         val picture = next ?: return
         val size = checkNotNull(shape)
         next = null
-        painting = CoroutineScope(thread).launch {
+        // It starts at once: the tiles take what changed before a newer drawing adds to it.
+        val job = CoroutineScope(thread).launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 painted.paintAll(picture, size, pointerAt, { next != null }) {
                     wanted.trySend(Unit)
@@ -238,6 +242,8 @@ private class PictureView(
             }
             paintNext()
         }
+        // It has ended already where no tile changed.
+        if (job.isActive) painting = job
     }
 
     override fun input(input: ViewInput) = when (input) {

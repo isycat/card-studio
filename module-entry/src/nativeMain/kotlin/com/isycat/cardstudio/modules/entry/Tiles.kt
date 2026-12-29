@@ -3,6 +3,7 @@
 package com.isycat.cardstudio.modules.entry
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.IntRect
 import com.isycat.cardstudio.modules.ViewPicture
 import com.isycat.cardstudio.modules.ViewPlaced
 import com.isycat.cardstudio.modules.ViewSize
@@ -25,15 +26,18 @@ import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.ImageInfo
 import org.jetbrains.skia.Picture
+import org.jetbrains.skia.Rect
 import platform.posix.memcmp
+import platform.posix.memcpy
 import kotlin.experimental.ExperimentalNativeApi
 import kotlin.math.max
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
 
 /**
- * A view's own drawing in tiles, painted on as many threads as the computer has to spare. A tile painted as it was before
- * has not changed, so the program is not given it again.
+ * A view's own drawing in tiles, painted on as many threads as the computer has to spare. Only what [changed] was told of
+ * is painted. A tile painted as it was before has not changed, so the program is not given it again.
  *
  * The tiles nearest the pointer are painted first. When a newer picture waits, the others are left as they are for up to
  * [MOST_BEHIND]: while a number is dragged its field is painted at each step, and the other panels now and then.
@@ -71,10 +75,13 @@ internal class Tiles {
     /** Whether a tile was painted at this size. */
     private var known = BooleanArray(0)
 
-    /** The number of the picture that each tile was last painted otherwise in. */
-    private var changed = LongArray(0)
+    /** Where in the view each tile is to be painted, null where it shows the newest drawing. */
+    private var due = arrayOfNulls<IntRect>(0)
 
-    /** Since when a tile is behind the newest picture, null while it is not. */
+    /** The number of the picture that each tile was last painted otherwise in. */
+    private var paintedIn = LongArray(0)
+
+    /** Since when a tile is [due], null while it is not. */
     private var behind = arrayOfNulls<TimeSource.Monotonic.ValueTimeMark>(0)
 
     /** Pixels to paint into. */
@@ -96,16 +103,39 @@ internal class Tiles {
         while (spare.size > MOST_SPARE) spare.removeLast().close()
     }
 
+    /** The newest drawing, of [size], may differ from the one before in [areas], or anywhere for null. */
+    fun changed(size: ViewSize, areas: List<IntRect>?) {
+        // The first painting of another size paints all of it.
+        if (this.size != size) return
+        val now = TimeSource.Monotonic.markNow()
+        for (area in areas ?: listOf(IntRect(0, 0, size.width, size.height))) {
+            for (tile in tilesIn(area, size)) {
+                due[tile] = due[tile].with(area.intersect(place(size, tile)))
+                if (behind[tile] == null) behind[tile] = now
+            }
+        }
+    }
+
+    /** The tiles that [area] of a view of [size] touches. */
+    private fun tilesIn(area: IntRect, size: ViewSize): List<Int> {
+        val columns = area.left / TILE..(area.right - 1) / TILE
+        return (area.top / TILE..(area.bottom - 1) / TILE).flatMap { row -> columns.map { row * columns(size) + it } }
+    }
+
+    private fun IntRect?.with(area: IntRect): IntRect {
+        if (this == null) return area
+        return IntRect(minOf(left, area.left), minOf(top, area.top), maxOf(right, area.right), maxOf(bottom, area.bottom))
+    }
+
     /**
-     * Paints [picture] at [size], first what is near [pointer]. The rest is left once a newer picture is [waiting]. Calls
+     * Paints what is due of [picture], the newest drawing, at [size], first what is near [pointer]. The rest is left once a newer picture is [waiting]. Calls
      * [shows] when there is something new to show; that gives the number it shows in.
      */
     suspend fun paintAll(picture: Picture, size: ViewSize, pointer: Offset?, waiting: () -> Boolean, shows: () -> Long) {
         if (this.size != size) resize(size)
-        val now = TimeSource.Monotonic.markNow()
-        for (tile in behind.indices) if (behind[tile] == null) behind[tile] = now
-        val (must, may) = behind.indices.sortedBy { distance(size, it, pointer) }.partition { tile ->
-            !known[tile] || checkNotNull(behind[tile]).elapsedNow() > MOST_BEHIND || distance(size, tile, pointer) < NEAR
+        val all = due.indices.filter { !known[it] || due[it] != null }
+        val (must, may) = all.sortedBy { distance(size, it, pointer) }.partition { tile ->
+            !known[tile] || (behind[tile]?.elapsedNow() ?: Duration.ZERO) > MOST_BEHIND || distance(size, tile, pointer) < NEAR
         }
         paintSome(picture, size, must, { false }, shows)
         paintSome(picture, size, may, waiting, shows)
@@ -113,10 +143,18 @@ internal class Tiles {
 
     private suspend fun paintSome(picture: Picture, size: ViewSize, which: List<Int>, waiting: () -> Boolean, shows: () -> Long) {
         if (which.isEmpty() || waiting()) return
-        val outcomes = outcomes(picture, size, which, waiting)
-        for (outcome in outcomes) {
-            behind[outcome.tile] = null
-            known[outcome.tile] = true
+        // A newer drawing adds what it changed while these are painted.
+        val areas = due.copyOf()
+        val since = behind.copyOf()
+        for (tile in which) {
+            due[tile] = null
+            behind[tile] = null
+        }
+        val outcomes = outcomes(picture, size, which, areas, waiting)
+        for (outcome in outcomes) known[outcome.tile] = true
+        for (tile in which - outcomes.mapTo(HashSet()) { it.tile }) {
+            due[tile] = areas[tile]?.let { due[tile].with(it) }
+            behind[tile] = since[tile]
         }
         val others = outcomes.filter { it.differs }
         if (others.isEmpty()) return
@@ -124,12 +162,18 @@ internal class Tiles {
         for (other in others) {
             kept[other.tile]?.let { given += it }
             kept[other.tile] = other.pixels
-            changed[other.tile] = number
+            paintedIn[other.tile] = number
         }
     }
 
     /** Paints [which] of the tiles on several threads, until a newer picture is [waiting]. */
-    private suspend fun outcomes(picture: Picture, size: ViewSize, which: List<Int>, waiting: () -> Boolean): List<Outcome> {
+    private suspend fun outcomes(
+        picture: Picture,
+        size: ViewSize,
+        which: List<Int>,
+        areas: Array<IntRect?>,
+        waiting: () -> Boolean,
+    ): List<Outcome> {
         val left = Channel<Int>(which.size)
         which.forEach { left.trySend(it) }
         left.close()
@@ -145,7 +189,12 @@ internal class Tiles {
                     var pixels = unused.tryReceive().getOrNull() ?: Pixels()
                     for (tile in left) {
                         if (waiting()) break
-                        paint(pixels, picture, size, tile)
+                        val place = place(size, tile)
+                        if (was[tile]) {
+                            paint(pixels, picture, place, checkNotNull(areas[tile]), before[tile])
+                        } else {
+                            paint(pixels, picture, place, place, null)
+                        }
                         val outcome = compared(tile, pixels, before[tile], was[tile])
                         results.trySend(outcome)
                         if (outcome.pixels != null) pixels = unused.tryReceive().getOrNull() ?: Pixels()
@@ -172,18 +221,27 @@ internal class Tiles {
         val count = columns(size) * rows(size)
         kept = arrayOfNulls(count)
         known = BooleanArray(count)
-        changed = LongArray(count)
+        paintedIn = LongArray(count)
+        due = arrayOfNulls(count)
         behind = arrayOfNulls(count)
         this.size = size
     }
 
-    private fun paint(into: Pixels, picture: Picture, size: ViewSize, tile: Int) {
-        val saved = into.canvas.save()
+    /** Paints [area] of [picture] into the tile at [place], which is as [before] elsewhere, or clear for null. */
+    private fun paint(into: Pixels, picture: Picture, place: IntRect, area: IntRect, before: Pixels?) {
+        val canvas = into.canvas
+        if (area == place || before == null) canvas.clear(0) else memcpy(into.address, before.address, (ROW * TILE).convert())
+        val saved = canvas.save()
+        canvas.translate(-place.left.toFloat(), -place.top.toFloat())
+        canvas.clipRect(Rect.makeLTRB(area.left.toFloat(), area.top.toFloat(), area.right.toFloat(), area.bottom.toFloat()))
+        canvas.clear(0)
+        canvas.drawPicture(picture)
+        canvas.restoreToCount(saved)
+    }
+
+    private fun place(size: ViewSize, tile: Int): IntRect {
         val (x, y) = corner(size, tile)
-        into.canvas.clear(0)
-        into.canvas.translate(-x.toFloat(), -y.toFloat())
-        into.canvas.drawPicture(picture)
-        into.canvas.restoreToCount(saved)
+        return IntRect(x, y, x + width(size, x), y + height(size, y))
     }
 
     private fun corner(size: ViewSize, tile: Int) = tile % columns(size) * TILE to tile / columns(size) * TILE
@@ -208,7 +266,7 @@ internal class Tiles {
     /** The view as picture [number], for a program that has picture [after]. */
     fun since(after: Long, number: Long, placed: List<ViewPlaced>): ViewPicture {
         val size = checkNotNull(size)
-        val shown = changed.indices.filter { changed[it] > after }.map { tile ->
+        val shown = paintedIn.indices.filter { paintedIn[it] > after }.map { tile ->
             val (x, y) = corner(size, tile)
             ViewTile(x, y, width(size, x), height(size, y), kept[tile]?.address.toLong(), ROW)
         }

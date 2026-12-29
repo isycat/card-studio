@@ -52,5 +52,8 @@ kotlin {
         nativeMain.dependencies {
             implementation("androidx.navigationevent:navigationevent:1.1.0")
         }
+        nativeTest.dependencies {
+            implementation(kotlin("test"))
+        }
     }
 }
