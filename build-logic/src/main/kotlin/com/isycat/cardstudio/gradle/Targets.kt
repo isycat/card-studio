@@ -4,13 +4,22 @@ import org.gradle.api.Project
 import org.gradle.kotlin.dsl.configure
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
+import org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest
 
 /**
  * What every module of a card plugin is built for: Windows, Linux and macOS (Kotlin/Native), the browser, and the JVM,
  * which most tests run on. The browser is left out of a plugin's own build unless `-Pbrowser` asks for it, as it downloads
  * tools of its own; a build that includes the plugin has it.
+ *
+ * Native tests draw with the instructions every processor has, as the JVM does: the faster ones round differently, and tests
+ * that compare pixels would depend on the computer they run on.
  */
-fun Project.cardTargets() = configure<KotlinMultiplatformExtension> {
+fun Project.cardTargets() {
+    tasks.withType(KotlinNativeTest::class.java).configureEach { environment("SKIKO_CPU", "baseline") }
+    targets()
+}
+
+private fun Project.targets() = configure<KotlinMultiplatformExtension> {
     jvmToolchain(JAVA)
     compilerOptions { freeCompilerArgs.add("-Xexpect-actual-classes") }
     jvm()

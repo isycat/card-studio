@@ -46,7 +46,7 @@ kotlin {
         // Compose 1.13.0 brings; keep the two in step.
         commonMain.dependencies {
             // com.isycat.compose's build of it adds Linux and Windows (Kotlin/Native); elsewhere it is JetBrains' own.
-            api("com.isycat.compose:skiko:0.156.1-5")
+            api("com.isycat.compose:skiko:0.156.1-6")
             // The files a program reads and writes, as the editor host has them.
             api("com.isycat:toolkit-files:$editorHost")
             api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
