@@ -7,7 +7,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
@@ -25,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
@@ -43,10 +47,12 @@ import java.io.File
 
 /** A card's editor in a window made for a test, looking as it does in a program's tab. */
 @OptIn(ExperimentalTestApi::class)
+@Suppress("TooManyFunctions") // One for each thing a test checks.
 class EditorWindow<C : Any, S : Any> internal constructor(
     private val test: SkikoComposeUiTest,
     private val session: CardSession<C>,
     private val card: CardView<C, S>,
+    private val inputMode: () -> InputMode,
 ) : ComposeUiTest by test {
     /** Waits until the card is drawn as it stands, and gives its scene. */
     fun drawn(): S {
@@ -155,7 +161,39 @@ class EditorWindow<C : Any, S : Any> internal constructor(
         for (part in listOf("right", "left", "card")) {
             press(Key.F6)
             check(side() == part) { "F6 goes to ${side()}, not $part" }
+            // Only then does what has the keyboard show its ring.
+            check(inputMode() == InputMode.Keyboard) { "F6 shows no ring after a click" }
         }
+    }
+
+    /** Types in the field called [name] and presses Escape, which puts back what it said. */
+    fun checkEscape(name: String) {
+        fun field() = onAllNodes(hasSetTextAction() and hasContentDescription(name)).onFirst()
+
+        fun said() = field().fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text
+        val before = said()
+        field().performClick()
+        field().performTextInput("xyz")
+        waitForIdle()
+        check(said() != before) { "$name takes no typing" }
+        press(Key.Escape)
+        check(said() == before) { "after Escape $name says ${said()}, not $before" }
+    }
+
+    /** Takes the panel of [key] off its column, and checks that its edge then sizes it alone. */
+    fun checkFloatingEdge(key: String) {
+        val places = session.panels
+
+        fun panel() = checkNotNull(places.bounds(key)) { "$key isn't shown" }
+        val heading = panel().topLeft + Offset(HEADING_GRIP, HEADING_GRIP)
+        val middle = onNodeWithTag(PREVIEW_TAG).fetchSemanticsNode().size.width / 2
+        drag(heading, Offset(middle - panel().center.x, FLOATS_DOWN))
+        val columns = Edge.entries.associateWith(places::width)
+        val before = panel()
+        check(before.center.x.toInt() in middle - NEAR_MIDDLE..middle + NEAR_MIDDLE) { "$key doesn't float: $before" }
+        drag(Offset(before.right + EDGE_OUTSIDE, before.center.y), Offset(EDGE_BY, 0f))
+        check(panel().width > before.width) { "the edge of $key doesn't size it" }
+        check(Edge.entries.associateWith(places::width) == columns) { "the edge of $key sizes a column too" }
     }
 
     private fun says(hint: String) = onAllNodes(hasText(hint)).fetchSemanticsNodes().isNotEmpty()
@@ -167,11 +205,13 @@ class EditorWindow<C : Any, S : Any> internal constructor(
         waitForIdle()
     }
 
-    private fun dragEdge(from: Offset, by: Float) {
+    private fun dragEdge(from: Offset, by: Float) = drag(from, Offset(by, 0f))
+
+    private fun drag(from: Offset, by: Offset) {
         onNodeWithTag(PREVIEW_TAG).performMouseInput {
             moveTo(from)
             press()
-            repeat(DRAG_STEPS) { moveBy(Offset(by / DRAG_STEPS, 0f)) }
+            repeat(DRAG_STEPS) { moveBy(by / DRAG_STEPS.toFloat()) }
             release()
         }
         waitForIdle()
@@ -203,6 +243,15 @@ class EditorWindow<C : Any, S : Any> internal constructor(
         const val FAR = 600f
         const val DRAG_STEPS = 4
 
+        /** From a panel's corner to its heading, how far down it is taken, and how near the middle it is then. */
+        const val HEADING_GRIP = 18f
+        const val FLOATS_DOWN = 60f
+        const val NEAR_MIDDLE = 40
+
+        /** How far beside a floating panel its edge is taken hold of, and how far it is dragged. */
+        const val EDGE_OUTSIDE = 3f
+        const val EDGE_BY = 60f
+
         /** How far down a card there is art and no field. */
         const val NO_FIELD = 0.35f
 
@@ -221,10 +270,12 @@ fun <C : Any, S : Any> editorWindow(
     height: Int = 900,
     test: EditorWindow<C, S>.() -> Unit,
 ) = runSkikoComposeUiTest(Size(width.toFloat(), height.toFloat()), Density(1f)) {
+    lateinit var mode: InputModeManager
     setContent {
+        mode = LocalInputModeManager.current
         EditorTheme {
             Box(Modifier.fillMaxSize().background(Ditto.colors.surfaceLowest)) { session.Screen(Modifier.fillMaxSize()) }
         }
     }
-    EditorWindow(this, session, card).apply { drawn() }.test()
+    EditorWindow(this, session, card) { mode.inputMode }.apply { drawn() }.test()
 }

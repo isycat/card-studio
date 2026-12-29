@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -13,6 +14,7 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalInputModeManager
 import com.isycat.compose.ditto.AroundView
 import com.isycat.compose.ditto.Edge
 import com.isycat.compose.ditto.LocalViewPanels
@@ -27,9 +29,13 @@ import com.isycat.compose.ditto.ViewPanels
 internal fun ViewKeys(view: FocusRequester, content: @Composable () -> Unit) {
     if (LocalViewPanels.current != null) return content()
     val panels = remember { ViewPanels() }
+    val mode = LocalInputModeManager.current
     val round = Modifier.onKeyEvent { event ->
         val plain = !event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed
-        event.type == KeyEventType.KeyDown && event.key == Key.F6 && plain && panels.turn(if (event.isShiftPressed) -1 else 1, view)
+        val turns = event.type == KeyEventType.KeyDown && event.key == Key.F6 && plain
+        // As by Tab: after a press of the pointer no ring would show where the keyboard went.
+        if (turns) mode.requestInputMode(InputMode.Keyboard)
+        turns && panels.turn(if (event.isShiftPressed) -1 else 1, view)
     }
     AroundView(round, panels) { content() }
 }
