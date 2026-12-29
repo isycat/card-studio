@@ -47,7 +47,9 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import org.jetbrains.skia.Picture
 import org.jetbrains.skia.PictureRecorder
+import org.jetbrains.skia.RTreeFactory
 import org.jetbrains.skia.Rect
+import kotlin.concurrent.Volatile
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
@@ -134,7 +136,11 @@ private class PictureView(
     private var painting: Job? = null
 
     /** The newest frame's drawing, where the one before it is still painted. */
+    @Volatile
     private var next: Picture? = null
+
+    /** Where the pointer was last, in the view. */
+    private var pointerAt: Offset? = null
 
     init {
         owner.navigationEventDispatcher.addInput(back)
@@ -156,6 +162,7 @@ private class PictureView(
         asked = coroutineContext.job
         // It has read what it was given.
         stage.release()
+        painted.release()
         resize(size)
         while (true) {
             // The first picture of a size has all of it.
@@ -203,9 +210,12 @@ private class PictureView(
 
     private fun draw(size: ViewSize) {
         val recorder = PictureRecorder()
-        scene.draw(recorder.beginRecording(Rect.makeWH(size.width.toFloat(), size.height.toFloat())).asComposeCanvas())
+        // Each tile runs only the drawing that touches it.
+        val places = RTreeFactory()
+        scene.draw(recorder.beginRecording(Rect.makeWH(size.width.toFloat(), size.height.toFloat()), places).asComposeCanvas())
         val picture = recorder.finishRecordingAsPicture()
         recorder.close()
+        places.close()
         next?.close()
         next = picture
         if (painting == null) paintNext()
@@ -217,7 +227,10 @@ private class PictureView(
         next = null
         painting = CoroutineScope(thread).launch {
             try {
-                if (painted.paint(picture, size) { number + 1 }) number++
+                painted.paintAll(picture, size, pointerAt, { next != null }) {
+                    wanted.trySend(Unit)
+                    ++number
+                }
             } finally {
                 picture.close()
                 painting = null
@@ -235,6 +248,7 @@ private class PictureView(
     private fun turn(input: ViewInput.Pointer) {
         fun held(button: Int) = input.buttons and (1 shl button) != 0
         val held = input.modifiers
+        pointerAt = Offset(input.x, input.y)
         scene.sendPointerEvent(
             eventType = ViewInput.Pointer.TYPES[input.type],
             position = Offset(input.x, input.y),

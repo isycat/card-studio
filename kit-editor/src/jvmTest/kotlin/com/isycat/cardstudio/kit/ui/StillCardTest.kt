@@ -14,11 +14,13 @@ import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import com.isycat.cardstudio.kit.testing.useComposeGraphics
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -26,6 +28,7 @@ import kotlinx.coroutines.withTimeout
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** The card is drawn when it changes or a zoom has come to rest, and at no other time. */
 class StillCardTest {
@@ -134,9 +137,11 @@ class StillCardTest {
         }
     }
 
-    private fun pixels(still: StillCard): List<Int> {
+    private fun pixels(still: StillCard, scale: Float = 1f): List<Int> {
         val image = ImageBitmap(1000, 1400)
-        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(1000f, 1400f)) { still.drawOn(this, Offset.Zero, 1f) }
+        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(1000f, 1400f)) {
+            still.drawOn(this, Offset.Zero, scale)
+        }
         return image.toPixelMap().buffer.toList()
     }
 
@@ -156,6 +161,112 @@ class StillCardTest {
         show(edited)
         assertEquals(step.toSet(), still.placed(Offset.Zero, 1f, IntSize(1000, 1400)).last().tiles.toSet())
         assertEquals(pixels(still), shown)
+    }
+
+    /** A card with something else on every part of it, too large for one part. */
+    private class Detailed : PreviewScene by Scene(Color.Red) {
+        override val size = Size(1000f, 1400f)
+
+        override fun draw(scope: DrawScope, layer: String?) {
+            scope.drawRect(Color.Red, size = size)
+            for (y in 0 until 28) for (x in 0 until 20) scope.drawCircle(Color(x * 12, y * 9, 120), 21f, Offset(x * 50f + 25, y * 50f + 25))
+        }
+    }
+
+    private fun StillCard.sharp(scale: Float) = placed(Offset.Zero, scale, IntSize(1000, 1400)).last().takeIf {
+        it.scale == 1f
+    }?.tiles.orEmpty()
+
+    @Test
+    fun `after a zoom the parts nearest the pointer come first, and at rest it is a whole drawing`() = runBlocking {
+        val look = look(Detailed())
+        val area = IntRect(0, 0, 1000, 1400)
+        val pointer = Offset(900f, 100f)
+        val still = StillCard(Dispatchers.Default)
+        val job = launch { still.follow({ pointer }) { wanted } }
+        withTimeout(20_000) {
+            wanted = StillCard.Wanted(look, 1f, area)
+            Snapshot.sendApplyNotifications()
+            while (!still.settled) delay(1)
+            val zoomed = StillCard.Wanted(look, 1.3f, area)
+            wanted = zoomed
+            Snapshot.sendApplyNotifications()
+            val order = LinkedHashSet<IntOffset>()
+            while (!still.ready(zoomed)) {
+                still.sharp(1.3f).mapTo(order) { IntOffset(it.x / TILE, it.y / TILE) }
+                delay(1)
+            }
+            // Several are painted at once, so the first is one of the nearest few.
+            order.firstOrNull()?.let { assertTrue(it.x >= 2 && it.y <= 1, "$it came first") }
+            while (!still.settled) delay(1)
+        }
+        val shown = pixels(still, 1.3f)
+        job.cancel()
+        still.close()
+        assertEquals(fresh(look, 1.3f, area), shown)
+    }
+
+    /** [look] as a new preview draws it. */
+    private suspend fun fresh(look: CardLook, scale: Float, area: IntRect): List<Int> = coroutineScope {
+        val still = StillCard(Dispatchers.Default)
+        val job = launch { still.follow { StillCard.Wanted(look, scale, area) } }
+        while (!still.settled) delay(1)
+        pixels(still, scale).also {
+            job.cancel()
+            still.close()
+        }
+    }
+
+    @Test
+    fun `a zoom that goes on drops what is not painted yet`() = following { still, show ->
+        val look = look(Detailed())
+        val area = IntRect(0, 0, 1000, 1400)
+        show(StillCard.Wanted(look, 1f, area))
+        while (!still.settled) delay(1)
+        val before = still.painted
+        for (step in 1..10) {
+            wanted = StillCard.Wanted(look, 1f + step / 20f, area)
+            Snapshot.sendApplyNotifications()
+            delay(2)
+        }
+        val last = wanted!!
+        while (!still.ready(last)) delay(1)
+        // What shows, once, and at most what was being painted as each step came.
+        assertTrue(still.painted - before <= 2 * cellsOf(area).size, "${still.painted - before} parts were painted")
+        while (!still.settled) delay(1)
+    }
+
+    @Test
+    fun `a zoom out and in again shows nothing coarser than the whole card`() = following { still, show ->
+        val look = look(Detailed())
+        val area = IntRect(0, 0, 1000, 1400)
+        show(StillCard.Wanted(look, 0.1f, IntRect(0, 0, 100, 140)))
+        while (!still.settled) delay(1)
+        val zoomed = StillCard.Wanted(look, 1f, area)
+        wanted = zoomed
+        Snapshot.sendApplyNotifications()
+        do {
+            val coarsest = still.placed(Offset.Zero, 1f, IntSize(1000, 1400)).maxOf { it.scale }
+            assertTrue(coarsest < 1.1f, "a picture shows $coarsest times its size")
+            delay(1)
+        } while (!still.ready(zoomed))
+        while (!still.settled) delay(1)
+    }
+
+    @Test
+    fun `steps of an edit paint what they change and nothing else`() = following { still, show ->
+        val area = IntRect(0, 0, 1000, 1400)
+        show(StillCard.Wanted(look(Marked(300f)), 1f, area))
+        while (!still.settled) delay(1)
+        val before = still.painted
+        repeat(10) { step ->
+            val asked = StillCard.Wanted(look(Marked(301f + step)), 1f, area)
+            wanted = asked
+            Snapshot.sendApplyNotifications()
+            while (!still.ready(asked)) delay(1)
+        }
+        assertEquals(10, still.painted - before)
+        assertEquals(fresh(look(Marked(310f)), 1f, area), pixels(still))
     }
 
     private fun column(still: StillCard): List<Color> {

@@ -183,8 +183,10 @@ internal fun <C : Any, S : Any> CardPreviewPane(session: CardSession<C>, card: C
     val shown = document.shownLayers.within(layers)
     var pane by remember { mutableStateOf(IntSize.Zero) }
     val density = LocalDensity.current.density
-    val look = first?.let { CardLook(it, shown, layers, colors.surfaceHighest.takeIf { !shown.cardOnly }, density, colors.onSurface) }
-    val still = rememberStillCard(card.scenes.dispatcher, look, view, pane)
+    val look = first?.let {
+        CardLook(it, shown, layers, colors.surfaceHighest.takeIf { !shown.cardOnly }, density, colors.onSurface, card.exportScale(it.size))
+    }
+    val still = rememberStillCard(card.scenes.dispatcher, look, view, pane) { pointer }
     val scene = first?.let(still::measured)
     val current by rememberUpdatedState(scene)
     // The view and the pointer move many times before another part is under the pointer.

@@ -35,6 +35,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 /** What the preview shows of a card: its [scene] with the print [layers] picked, over [under] ([drawCardGround]), its edge in [edge]. */
@@ -45,6 +46,8 @@ internal data class CardLook(
     val under: Color?,
     val density: Float,
     val edge: Color = Color.Transparent,
+    /** The pixels a unit of the card at its full size, 100% in the preview. */
+    val full: Float = 1f,
 ) {
     fun drawGround(scope: DrawScope, shape: RoundRect) = scope.drawCardGround(shape, under)
 
@@ -63,9 +66,23 @@ internal data class CardLook(
  * the card's pictures kept at this scale ([ScreenCopies]). Once the edit rests, all are painted from the pictures themselves.
  */
 internal class StillCard(private val thread: CoroutineDispatcher) {
-    /** The card as [look] is, [scale] pixels a unit, the tiles by their place in the grid. [sketch] is for the next edit. */
-    private class Still(val look: CardLook, val scale: Float, val tiles: Map<IntOffset, PictureTile>, val sketch: Sketch? = null) {
-        fun shows(wanted: Wanted) = look == wanted.look && scale == wanted.scale && cellsOf(wanted.area).all { it in tiles }
+    /**
+     * The card as [look] is, [scale] pixels a unit, the tiles by their place in the grid. [sketch] is for the next edit.
+     * [exact] when it is painted from the pictures themselves.
+     */
+    private class Still(
+        val look: CardLook,
+        val scale: Float,
+        val tiles: Map<IntOffset, PictureTile>,
+        val sketch: Sketch? = null,
+        val exact: Boolean = false,
+    ) {
+        /** What [placed] gives: the same list for the same tiles. */
+        val all = tiles.values.toList()
+
+        fun shows(wanted: Wanted) = isOf(wanted) && cellsOf(wanted.area).all { it in tiles }
+
+        fun isOf(wanted: Wanted) = look == wanted.look && scale == wanted.scale
     }
 
     /** What the preview needs: the part [area] of the card that shows, in pixels of a card [scale] pixels a unit. */
@@ -77,8 +94,13 @@ internal class StillCard(private val thread: CoroutineDispatcher) {
     /** What shows and some way round it, at the preview's scale. */
     private var near by mutableStateOf<Still?>(null)
 
+    /** What showed before a zoom, the lowest first, until [near] has all that shows. */
+    private var under by mutableStateOf<List<Still>>(emptyList())
+
     private val copies = ScreenCopies()
-    private val sketchCopies = ScreenCopies()
+
+    /** The card in one picture, once it rests: what a zoom shows first. */
+    private var merged: MergedCard? = null
 
     /** Where each of [boxed]'s parts and fields is printed: measuring that draws them, so it is done on [thread] too. */
     private var boxes by mutableStateOf<Map<String, Rect?>>(emptyMap())
@@ -93,6 +115,13 @@ internal class StillCard(private val thread: CoroutineDispatcher) {
     /** Whether the next edit finds the card's pictures at this scale. */
     val rested: Boolean get() = near?.sketch != null
 
+    /** Whether nothing is left to be drawn before the next edit or zoom. */
+    val settled: Boolean get() = near?.let { it.exact && it.sketch != null && merged?.look == it.look } == true
+
+    /** How many tiles have been painted of what shows, for a test. */
+    var painted = 0
+        private set
+
     /** Whether the card shows as [wanted], pixel for pixel. */
     fun ready(wanted: Wanted): Boolean = near?.shows(wanted) == true
 
@@ -106,12 +135,12 @@ internal class StillCard(private val thread: CoroutineDispatcher) {
         }
     }
 
-    /** Keeps the pictures as the preview needs them, until cancelled. */
-    suspend fun follow(wanted: () -> Wanted?) {
+    /** Keeps the pictures as the preview needs them, until cancelled. After a zoom the parts nearest to [nearest], in the card's pixels, come first. */
+    suspend fun follow(nearest: () -> Offset? = { null }, wanted: () -> Wanted?) {
         snapshotFlow(wanted).conflate().collect { asked ->
-            if (asked == null || !drawNear(asked, wanted)) return@collect
+            if (asked == null || !drawNear(asked, nearest, wanted)) return@collect
             val still = { wanted()?.look == asked.look }
-            if (whole?.look != asked.look && still()) wholeIs(withContext(thread) { asked.look.whole() })
+            if (whole?.look != asked.look && still()) wholeOf(asked.look, still)
             val scene = asked.look.scene
             if (oneThread) return@collect
             if (boxed !== scene && still()) {
@@ -121,60 +150,57 @@ internal class StillCard(private val thread: CoroutineDispatcher) {
             val now = near ?: return@collect
             if (now.sketch == null && wanted() == asked) {
                 // The first step of an edit then finds the pictures at this scale.
-                val sketch = withContext(thread) {
+                val picture = withContext(thread) {
                     recorded(asked.look, asked.scale, asked.look.around(asked), copies).close()
                     copies.make()
-                    sketchOf(asked.look, asked.scale)
+                    recorded(asked.look, asked.scale, asked.look.around(asked), copies)
                 }
-                near = Still(now.look, now.scale, now.tiles, sketch)
+                val sketch = picture.sketched(asked)
+                picture.close()
+                near = Still(now.look, now.scale, now.tiles, sketch, now.exact)
             }
+            if (merged?.look != asked.look && still()) merge(asked.look, still)
         }
     }
 
     /** Draws what [asked] needs, and says whether that has come to rest, so that there is time for the rest of the card. */
-    private suspend fun drawNear(asked: Wanted, wanted: () -> Wanted?): Boolean {
+    private suspend fun drawNear(asked: Wanted, nearest: () -> Offset?, wanted: () -> Wanted?): Boolean {
         val before = near
-        val shows = before?.shows(asked) == true
-        if (!shows && before?.waits(asked) == true && !rests(asked, wanted)) return false
-        val step = !shows && before != null && before.look != asked.look && !oneThread
-        if (step) nearIs(withContext(thread) { asked.look.edited(asked, before) })
-        // While an edit goes on, as a number is dragged, only what shows is drawn of each step.
-        if (step && !rests(asked, wanted)) return false
-        if (step ||
-            near?.shows(asked.copy(area = asked.look.around(asked))) != true
-        ) {
-            nearIs(withContext(thread) { asked.look.drawn(asked) })
+        val needed = { wanted()?.let { it.look == asked.look && it.scale == asked.scale } == true }
+        if (before?.shows(asked) != true) {
+            val first = when {
+                before != null && before.look != asked.look && !oneThread -> {
+                    edited(asked, before)
+                    true
+                }
+                // In the browser an edit too: its one thread draws the card itself while that changes.
+                before == null || before.isOf(asked) || rests(if (before.look == asked.look) ZOOM_REST else REST, asked, wanted) ->
+                    sharpened(asked, nearest, needed)
+                else -> false
+            }
+            // While an edit goes on, as a number is dragged, only what shows is drawn of each step.
+            if (!first || !rests(REST, asked, wanted)) return false
         }
-        return true
+        val round = asked.copy(area = asked.look.around(asked))
+        return near?.takeIf { it.exact }?.shows(round) == true || drawn(round, needed)
     }
 
-    /**
-     * Whether [asked] is drawn only once it rests: at another scale, or in the browser an edit, whose one thread draws the
-     * card itself while it changes.
-     */
-    private fun Still.waits(asked: Wanted) = if (look == asked.look) scale != asked.scale else oneThread
-
-    private fun nearIs(new: Still) {
-        val before = near
+    private fun nearIs(new: Still, below: List<Still> = under) {
+        val gone = listOfNotNull(near) + under
         near = new
-        before?.close(new, whole)
+        under = below
+        gone.close()
     }
 
-    private fun wholeIs(new: Still) {
-        val before = whole
-        whole = new
-        before?.close(new, near)
+    /** Frees the tiles that show no more. */
+    private fun List<Still>.close() {
+        val kept = (under + listOfNotNull(near, whole)).flatMapTo(HashSet()) { it.all }
+        flatMapTo(HashSet()) { it.all }.filter { it !in kept }.close()
     }
 
-    /** Frees the tiles that none of [others] has. */
-    private fun Still.close(vararg others: Still?) {
-        val kept = others.flatMapTo(HashSet()) { it?.tiles?.values.orEmpty() }
-        tiles.values.filter { it !in kept }.close()
-    }
-
-    /** Waits [REST], and says whether the preview still needs [asked] then; not to the end once it does not. */
-    private suspend fun rests(asked: Wanted, wanted: () -> Wanted?): Boolean =
-        withTimeoutOrNull(REST) { snapshotFlow(wanted).first { it != asked } } == null && wanted() == asked
+    /** Waits [time], and says whether the preview still needs [asked] then; not to the end once it does not. */
+    private suspend fun rests(time: Duration, asked: Wanted, wanted: () -> Wanted?): Boolean =
+        withTimeoutOrNull(time) { snapshotFlow(wanted).first { it != asked } } == null && wanted() == asked
 
     private fun PreviewScene.keys() = (drawings + hits?.fields.orEmpty().map { it.id }).distinct()
 
@@ -191,78 +217,124 @@ internal class StillCard(private val thread: CoroutineDispatcher) {
         ).intersect(card)
     }
 
-    private suspend fun CardLook.whole(): Still {
-        near?.takeIf { near -> near.look == this && cellsOf(cardArea(near.scale)).all { it in near.tiles } }?.let { return it }
-        val scale = sqrt(WHOLE_PIXELS / (scene.size.width * scene.size.height))
-        return Still(this, scale, tiles(scale, cellsOf(cardArea(scale)), null))
+    /** Draws the whole of [look], for as long as it is [needed]. */
+    private suspend fun wholeOf(look: CardLook, needed: () -> Boolean) {
+        val before = whole
+        val scale = sqrt(WHOLE_PIXELS / (look.scene.size.width * look.scene.size.height))
+        val large = near?.takeIf { near ->
+            near.look == look && near.scale >= scale &&
+                cellsOf(look.cardArea(near.scale)).all { it in near.tiles }
+        }
+        if (large != null) {
+            whole = large
+        } else {
+            val picture = withContext(thread) { recorded(look, scale, IntRect.Zero, null) }
+            val tiles = HashMap<IntOffset, PictureTile>()
+            val all = try {
+                paintTiles(picture, cellsOf(look.cardArea(scale)), needed = needed) { tiles += it }
+            } finally {
+                picture.close()
+            }
+            if (!all) return tiles.values.close()
+            whole = Still(look, scale, tiles)
+        }
+        listOfNotNull(before).close()
     }
 
-    /** What is round [asked], from the pictures themselves. A tile that comes out as there is one already stays that one. */
-    private suspend fun CardLook.drawn(asked: Wanted): Still {
-        val has = near?.takeIf { it.scale == asked.scale }
-        val new = tiles(asked.scale, cellsOf(around(asked)), null)
-        val same = new.mapValues { (cell, tile) ->
-            has?.tiles?.get(cell)?.takeIf { it.image.samePixels(tile.image) }?.also { tile.image.close() } ?: tile
+    private suspend fun merge(look: CardLook, needed: () -> Boolean) {
+        val scale = MergedCard.scaleOf(look.scene.size, look.full)
+        val area = IntRect(0, 0, ceil(look.scene.size.width * scale).toInt(), ceil(look.scene.size.height * scale).toInt())
+        val picture =
+            withContext(thread) { recorded(area, look.density) { withTransform({ scale(scale, scale, Offset.Zero) }) { look.draw(this) } } }
+        try {
+            val new = MergedCard.of(look, picture, scale, needed) ?: return
+            merged?.close()
+            merged = new
+        } finally {
+            picture.close()
         }
-        return Still(this, asked.scale, same, has?.takeIf { it.look == this }?.sketch)
+    }
+
+    /**
+     * What shows after a zoom, from the card in one picture where there is that: each part shows as it is done, over what showed before. Says
+     * whether all of it is done, which it is not once another scale or card is [needed].
+     */
+    private suspend fun sharpened(asked: Wanted, nearest: () -> Offset?, needed: () -> Boolean): Boolean {
+        val before = near
+        val has = before?.takeIf { it.isOf(asked) }?.tiles.orEmpty()
+        val middle = nearest() ?: asked.area.center.toOffset()
+        val cells = cellsOf(asked.area).filter { it !in has }.sortedBy { cell ->
+            (Offset((cell.x + HALF) * TILE, (cell.y + HALF) * TILE) - middle).getDistanceSquared()
+        }
+        // The last whole picture there was, and what was done of a sharper one.
+        val below = if (before == null || before.isOf(asked)) under else (under.take(1) + before)
+        nearIs(Still(asked.look, asked.scale, has, before?.takeIf { it.isOf(asked) }?.sketch), below)
+        val merged = merged?.takeIf { it.look == asked.look }
+        val picture = withContext(thread) { recorded(asked.look, asked.scale, IntRect.Zero, null, merged) }
+        val all = try {
+            paintTiles(picture, cells, needed = needed) { done ->
+                painted += done.size
+                near?.let { nearIs(Still(it.look, it.scale, it.tiles + done, it.sketch)) }
+            }
+        } finally {
+            picture.close()
+        }
+        if (all) near?.let { nearIs(it, emptyList()) }
+        return all
+    }
+
+    /** All that [asked] has, from the pictures themselves. A tile that comes out as there is one already stays that one. */
+    private suspend fun drawn(asked: Wanted, needed: () -> Boolean): Boolean {
+        val has = near?.takeIf { it.isOf(asked) }
+        val exact = has?.takeIf { it.exact }?.tiles.orEmpty()
+        val picture = withContext(thread) { recorded(asked.look, asked.scale, IntRect.Zero, null) }
+        val new = HashMap<IntOffset, PictureTile>()
+        val cells = cellsOf(asked.area)
+        var all = false
+        try {
+            all = paintTiles(picture, cells.filter { it !in exact }, has?.tiles.orEmpty(), needed) {
+                painted += it.size
+                new += it
+            }
+        } finally {
+            picture.close()
+            if (!all) new.values.filter { it !in has?.all.orEmpty() }.close()
+        }
+        if (all) nearIs(Still(asked.look, asked.scale, exact.filterKeys { it in cells } + new, has?.sketch, exact = true), emptyList())
+        return all
     }
 
     /** A step of an edit: [before] with what changed of what shows. */
-    private suspend fun CardLook.edited(asked: Wanted, before: Still): Still {
-        val sketch = sketchOf(this, asked.scale)
-        val same = if (before.scale != asked.scale ||
-            before.sketch == null
-        ) {
-            emptyMap()
-        } else {
-            before.tiles.filterKeys { sketch.same(before.sketch, it) }
-        }
-        val new = tiles(asked.scale, cellsOf(asked.area).filter { it !in same }, copies, around(asked))
-        return Still(this, asked.scale, same + new, sketch)
-    }
-
-    /** The tiles at [cells] of the card at [scale], its pictures from [copies], which cover [area]. */
-    private suspend fun CardLook.tiles(
-        scale: Float,
-        cells: List<IntOffset>,
-        copies: ScreenCopies?,
-        area: IntRect = IntRect.Zero,
-    ): Map<IntOffset, PictureTile> {
-        if (cells.isEmpty()) return emptyMap()
-        var picture = recorded(this, scale, area, copies)
-        if (copies?.lacking == true) {
-            picture.close()
+    private suspend fun edited(asked: Wanted, before: Still) {
+        val area = asked.look.around(asked)
+        val picture = withContext(thread) {
+            val first = recorded(asked.look, asked.scale, area, copies)
+            if (!copies.lacking) return@withContext first
+            first.close()
             copies.make()
-            picture = recorded(this, scale, area, copies)
+            recorded(asked.look, asked.scale, area, copies)
         }
         try {
-            return paintedTiles(
-                picture,
-                cells.map {
-                    IntOffset(it.x * TILE, it.y * TILE)
-                },
-            ).zip(cells) { tile, cell -> cell to tile }.toMap()
+            val sketch = picture.sketched(asked)
+            val same = before.sketch?.takeIf {
+                before.scale == asked.scale
+            }?.let { old -> before.tiles.filterKeys { sketch.same(old, it) } }.orEmpty()
+            val new = HashMap<IntOffset, PictureTile>()
+            val cells = cellsOf(asked.area).filter { it !in same }
+            painted += cells.size
+            paintTiles(picture, cells) { new += it }
+            nearIs(Still(asked.look, asked.scale, same + new, sketch), emptyList())
         } finally {
             picture.close()
         }
     }
 
-    private suspend fun sketchOf(look: CardLook, scale: Float): Sketch {
-        val small = scale / SKETCH
-        val area = look.cardArea(scale).let { IntRect(it.left / SKETCH, it.top / SKETCH, it.right / SKETCH + 1, it.bottom / SKETCH + 1) }
-        val picture = recorded(look, small, area, sketchCopies)
-        if (sketchCopies.lacking) sketchCopies.make()
-        return try {
-            Sketch.of(picture, area)
-        } finally {
-            picture.close()
-        }
-    }
+    private suspend fun Picture.sketched(asked: Wanted) = Sketch.of(this, asked.look.around(asked))
 
-    /** [look]'s card at [scale], in its own pixels, its pictures from [copies], which cover [area]. */
-    private fun recorded(look: CardLook, scale: Float, area: IntRect, copies: ScreenCopies?): Picture =
+    /** [look]'s card at [scale], in its own pixels, its pictures from [copies], which cover [area], or from [merged]. */
+    private fun recorded(look: CardLook, scale: Float, area: IntRect, copies: ScreenCopies?, merged: MergedCard? = null): Picture =
         recorded(look.cardArea(scale), look.density) {
-            val draw = { look.drawAll(this, scale) }
+            val draw = { look.drawAll(this, scale, merged) }
             if (copies ==
                 null
             ) {
@@ -274,32 +346,31 @@ internal class StillCard(private val thread: CoroutineDispatcher) {
 
     /** Frees the pictures, which are nothing to the garbage collector and much to the computer. */
     fun close() {
-        near?.close(whole)
-        whole?.close()
-        copies.close()
-        sketchCopies.close()
+        val gone = under + listOfNotNull(near, whole)
         near = null
         whole = null
+        under = emptyList()
+        gone.close()
+        copies.close()
+        merged?.close()
+        merged = null
     }
 
     /** The card with its corner at [origin], [scale] pixels a unit, in a preview of [pane] pixels: the pictures there are of it. */
     fun placed(origin: Offset, scale: Float, pane: IntSize): List<PlacedPicture> {
-        val sharp = near
         val behind = whole
+        // After a zoom out and in again the pictures before it are coarser than the whole card.
+        val coarse = { still: Still -> behind != null && still.look == behind.look && still.scale < minOf(scale, behind.scale) }
+        val sharp = near?.takeIf { !coarse(it) }
         // The pictures are the screen's pixels where the card's corner is on one.
         val at = IntOffset(origin.x.roundToInt(), origin.y.roundToInt())
-        val over = sharp?.placed(at, scale)
         // While an edit is drawn, what is near is the newer of the two.
-        if (behind == null || behind === sharp ||
-            sharp?.covers(Rect(-at.toOffset(), pane.toSize()), scale) == true
-        ) {
-            return listOfNotNull(over)
-        }
-        return listOfNotNull(behind.placed(at, scale), over)
+        if (sharp?.covers(Rect(-at.toOffset(), pane.toSize()), scale) == true) return listOf(sharp.placed(at, scale))
+        return (listOfNotNull(behind) + under.filterNot(coarse) + listOfNotNull(sharp)).distinct().filter { it.all.isNotEmpty() }
+            .map { it.placed(at, scale) }
     }
 
-    private fun Still.placed(at: IntOffset, scale: Float) =
-        PlacedPicture(tiles.values.toList(), at.x.toFloat(), at.y.toFloat(), scale / this.scale)
+    private fun Still.placed(at: IntOffset, scale: Float) = PlacedPicture(all, at.x.toFloat(), at.y.toFloat(), scale / this.scale)
 
     /** Whether it has all of the card that [pane] shows, at [scale] a unit. */
     private fun Still.covers(pane: Rect, scale: Float): Boolean {
@@ -312,19 +383,23 @@ internal class StillCard(private val thread: CoroutineDispatcher) {
         /** A preview at most this large has the whole card in tiles: 4 bytes a pixel. */
         const val MOST_PIXELS = 8_000_000L
         const val WHOLE_PIXELS = 1_500_000f
+        const val HALF = 0.5f
 
-        /** How long a zoom rests before the card is drawn at its scale. */
+        /** How long an edit rests before the card is drawn from its pictures themselves. */
         val REST = 90.milliseconds
+
+        /** The same for a zoom, whose next step stops the drawing. */
+        val ZOOM_REST = 16.milliseconds
     }
 }
 
 private fun CardLook.cardShape(scale: Float) = cardShape(Rect(Offset.Zero, scene.size * scale), scene.cornerShare)
 
-private fun CardLook.drawAll(scope: DrawScope, scale: Float) = with(scope) {
+private fun CardLook.drawAll(scope: DrawScope, scale: Float, merged: MergedCard?) = with(scope) {
     val shape = cardShape(scale)
     drawCardShadow(shape)
     drawGround(this, shape)
-    withTransform({ scale(scale, scale, Offset.Zero) }) { draw(this) }
+    withTransform({ scale(scale, scale, Offset.Zero) }) { if (merged != null) merged.draw(this, scale) else draw(this) }
     drawCardEdge(shape, edge)
 }
 
@@ -359,13 +434,19 @@ internal fun wantedOf(look: CardLook?, view: PreviewView, pane: IntSize): StillC
 
 /** The pictures of what [view] shows of [look], kept in step with both. */
 @Composable
-internal fun rememberStillCard(thread: CoroutineDispatcher, look: CardLook?, view: PreviewView, pane: IntSize): StillCard {
+internal fun rememberStillCard(
+    thread: CoroutineDispatcher,
+    look: CardLook?,
+    view: PreviewView,
+    pane: IntSize,
+    pointer: () -> Offset?,
+): StillCard {
     val still = remember(thread) { StillCard(thread) }
     val now by rememberUpdatedState(look)
     val size by rememberUpdatedState(pane)
     LaunchedEffect(still) {
         try {
-            still.follow { wantedOf(now, view, size) }
+            still.follow({ pointer()?.let { it - view.origin } }) { wantedOf(now, view, size) }
         } finally {
             still.close()
         }

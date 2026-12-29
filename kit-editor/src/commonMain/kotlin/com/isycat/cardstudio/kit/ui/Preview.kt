@@ -6,16 +6,27 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.boundingRect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlin.concurrent.Volatile
+import kotlin.math.roundToInt
 
 /** The shadow of a card of [shape], where the card does not cover it. */
 internal fun DrawScope.drawCardShadow(shape: RoundRect) {
@@ -105,23 +116,26 @@ private fun onCard(box: Rect, inside: Rect, card: RoundRect, inset: Float): Roun
 
 /** A checkerboard in the card's shape, the usual sign of see-through, under wherever the card draws nothing. */
 private fun DrawScope.drawSeeThrough(bounds: Rect, corner: CornerRadius) {
-    drawRoundRect(SEE_THROUGH_LIGHT, bounds.topLeft, bounds.size, corner)
-    val clip = Path().apply { addRoundRect(RoundRect(bounds, corner)) }
-    clipPath(clip) {
-        val cell = SEE_THROUGH_CELL.toPx()
-        var y = bounds.top
-        var row = 0
-        while (y < bounds.bottom) {
-            var x = bounds.left + (row % 2) * cell
-            while (x < bounds.right) {
-                drawRect(SEE_THROUGH_DARK, Offset(x, y), Size(cell, cell))
-                x += 2 * cell
-            }
-            y += cell
-            row++
-        }
-    }
+    val board = checkerboard(SEE_THROUGH_CELL.toPx().roundToInt().coerceAtLeast(1))
+    translate(bounds.left, bounds.top) { drawRoundRect(board, Offset.Zero, bounds.size, corner) }
 }
+
+/** A checkerboard whose squares are [cell] pixels wide. It is one picture, repeated: as squares it is thousands of them on a large card. */
+private fun checkerboard(cell: Int): Brush {
+    checkerboard?.takeIf { it.first == cell }?.let { return it.second }
+    val side = cell.toFloat()
+    val picture = ImageBitmap(2 * cell, 2 * cell)
+    CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(picture), Size(2 * side, 2 * side)) {
+        drawRect(SEE_THROUGH_LIGHT)
+        drawRect(SEE_THROUGH_DARK, Offset.Zero, Size(side, side))
+        drawRect(SEE_THROUGH_DARK, Offset(side, side), Size(side, side))
+    }
+    return ShaderBrush(ImageShader(picture, TileMode.Repeated, TileMode.Repeated)).also { checkerboard = cell to it }
+}
+
+/** The one made last, which every card at the same density has. */
+@Volatile
+private var checkerboard: Pair<Int, Brush>? = null
 
 private val SEE_THROUGH_LIGHT = Color(0xFF3A3A40)
 private val SEE_THROUGH_DARK = Color(0xFF2E2E33)
