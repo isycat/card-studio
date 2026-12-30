@@ -74,10 +74,10 @@ fun SettingRow(
 fun backTo(default: String, onBack: () -> Unit): () -> List<MenuEntry> =
     { listOf(MenuItem("Back to $default", KitIcons.Restart, onClick = onBack)) }
 
-/** A small icon button with a tooltip, for a row or a panel's title. */
+/** A small icon button with a tooltip, which shows the [keys] that press it, for a row or a panel's title. */
 @Composable
-fun SmallIconButton(tooltip: String, icon: ImageVector, enabled: Boolean = true, onClick: () -> Unit) =
-    IconButton(icon, tooltip, onClick, size = IconSize.Small, enabled = enabled)
+fun SmallIconButton(tooltip: String, icon: ImageVector, enabled: Boolean = true, keys: List<String> = emptyList(), onClick: () -> Unit) =
+    IconButton(icon, tooltip, onClick, size = IconSize.Small, keys = keys, enabled = enabled)
 
 /** A text button with an icon, for a row's secondary action. */
 @Composable

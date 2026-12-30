@@ -12,18 +12,18 @@ import com.isycat.cardstudio.kit.editor.CardDocument
 
 /** What a field opens when it's edited where it's printed. */
 sealed interface OnCardEdit {
-    /** Controls over the card, under [label], [width] wide, with [hint] saying what finishes them. */
-    class Panel(val label: String, val hint: String?, val width: Dp, val content: @Composable ColumnScope.() -> Unit) : OnCardEdit
+    /** Controls over the card, under [label], [width] wide, with the key that finishes them, [finishedBy], named under them. */
+    class Panel(val label: String, val finishedBy: String?, val width: Dp, val content: @Composable ColumnScope.() -> Unit) : OnCardEdit
 
     /** Choices at the field, as a menu (a type symbol, a rarity mark). */
     class Menu(val options: List<PickOption<String?>>, val selected: String?, val onSelect: (String?) -> Unit) : OnCardEdit
 
     companion object {
-        /** The hint of a [Panel] whose first field is one line: Enter there finishes it. */
-        const val ENTER_FINISHES = "Enter to finish"
+        /** The key of a [Panel] whose first field is one line: Enter there finishes it. */
+        const val ENTER_FINISHES = "Enter"
 
-        /** The hint of a [Panel] whose first field has several lines, where Enter starts another line. */
-        const val ESCAPE_FINISHES = "Esc to finish"
+        /** The key of a [Panel] whose first field has several lines, where Enter starts another line. */
+        const val ESCAPE_FINISHES = "Esc"
     }
 }
 
@@ -151,7 +151,7 @@ private fun FieldEditor(
                 view,
                 box,
                 edit.label,
-                edit.hint,
+                edit.finishedBy,
                 edit.width,
                 close,
                 onStep = { back -> editing.step(hits, back) },
