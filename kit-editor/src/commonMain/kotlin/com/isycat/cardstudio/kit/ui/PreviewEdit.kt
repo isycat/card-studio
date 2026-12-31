@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -18,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
@@ -48,6 +50,7 @@ import com.isycat.cardstudio.kit.card.CardHitMap
 import com.isycat.compose.ditto.Ditto
 import com.isycat.compose.ditto.DittoIcons
 import com.isycat.compose.ditto.IconButton
+import com.isycat.compose.ditto.Keycap
 import com.isycat.compose.ditto.Menu
 import com.isycat.compose.ditto.Panel
 import com.isycat.compose.ditto.Text
@@ -178,8 +181,8 @@ internal val LocalFinishes = compositionLocalOf<(() -> Unit)?> { null }
  * ([box], in card units) and following the card as it's zoomed and panned. It opens with its first control focused, so
  * typing goes straight in, or with the row [PreviewEditing.start] names; Escape closes it ([onClose]). Tab goes to its next
  * field, and from the last one to the next field on the card ([onStep]); Shift Tab goes the other way. [onRow] is told the
- * part a row edits when the keyboard goes there. [label] names the field above the control, and [hint] says under it
- * what finishes it.
+ * part a row edits when the keyboard goes there. [label] names the field above the control, and the
+ * key [finishedBy] stands under it as what finishes it.
  */
 @Composable
 internal fun PreviewFieldEditor(
@@ -187,7 +190,7 @@ internal fun PreviewFieldEditor(
     view: PreviewView,
     box: Rect,
     label: String,
-    hint: String?,
+    finishedBy: String?,
     width: Dp,
     onClose: () -> Unit,
     onStep: (back: Boolean) -> Unit,
@@ -234,7 +237,12 @@ internal fun PreviewFieldEditor(
                             content()
                         }
                     }
-                    if (hint != null) Text(hint, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
+                    if (finishedBy != null) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Keycap(finishedBy)
+                            Text("to finish", style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
+                        }
+                    }
                 }
             }
         },

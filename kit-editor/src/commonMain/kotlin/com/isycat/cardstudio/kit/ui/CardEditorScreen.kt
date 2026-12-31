@@ -124,7 +124,7 @@ private fun <C : Any, S : Any> BoxScope.Editor(
             bar,
         ) {
             framesLoading()?.let { Text(it, style = Ditto.type.label, color = Ditto.colors.onSurfaceVariant) }
-            if (places.hidden) Button(SHOW_PANELS, { places.hidden = false }, icon = DittoIcons.Visibility, tip = "Tab")
+            if (places.hidden) Button(SHOW_PANELS, { places.hidden = false }, icon = DittoIcons.Visibility, keys = listOf("Tab"))
         }
     }
     LaidOutInTurn {

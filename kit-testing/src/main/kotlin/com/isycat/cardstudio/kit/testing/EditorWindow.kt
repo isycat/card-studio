@@ -128,8 +128,8 @@ class EditorWindow<C : Any, S : Any> internal constructor(
     }
 
     /**
-     * Opens each of [fields] where it's printed with a click, and closes it with the key that its hint names, Enter or
-     * Escape. One without a hint, as a menu, is just closed.
+     * Opens each of [fields] where it's printed with a click, and closes it with the key that it shows, Enter or
+     * Escape. One that shows none, as a menu, is just closed.
      */
     fun opensEach(vararg fields: String) = fields.forEach { field ->
         val editing = session.editor.onCard
@@ -142,7 +142,7 @@ class EditorWindow<C : Any, S : Any> internal constructor(
         }
         if (key == null) editing.close() else press(key)
         waitForIdle()
-        check(editing.field == null) { "$key doesn't finish $field, as its hint says" }
+        check(editing.field == null) { "$key doesn't finish $field, as it shows" }
     }
 
     /** Opens the symbols that the first text field with a button for them, called [button], offers: beside its panel, whole in the window. */
@@ -311,7 +311,7 @@ class EditorWindow<C : Any, S : Any> internal constructor(
         check(Edge.entries.associateWith(places::width) == columns) { "the edge of $key sizes a column too" }
     }
 
-    private fun says(hint: String) = onAllNodes(hasText(hint)).fetchSemanticsNodes().isNotEmpty()
+    private fun says(text: String) = onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
 
     private fun focused() = onAllNodes(isFocused()).fetchSemanticsNodes().last()
 

@@ -81,7 +81,7 @@ abstract class PicturePanels<C : Any, L>(
         val layers = stack.layers(card)
         val artwork = PanelSpec(PicturePanelKeys.ARTWORK, "Artwork", actions = {
             if (layers.isNotEmpty()) {
-                SmallIconButton("Reload all pictures from their files (Ctrl+R)", DittoIcons.Refresh) {
+                SmallIconButton("Reload all pictures from their files", DittoIcons.Refresh, keys = listOf("Ctrl", "R")) {
                     actions.reloadPictures()
                 }
             }

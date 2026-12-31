@@ -77,6 +77,7 @@ import com.isycat.compose.components.MiddleClickScroll
 import com.isycat.compose.components.ScrollHintColumn
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.isycat.compose.ditto.Tooltip as KeyedTooltip
 
 private const val CUSTOM = "Custom"
 
@@ -571,7 +572,7 @@ private fun NewTagRow(state: AppState) {
         onSubmit = ::create,
         onCancel = { name = "" },
     ) {
-        HoverTooltip(tooltip = { Tooltip("Add tag (Enter)") }) {
+        KeyedTooltip("Add tag", keys = listOf("Enter")) {
             IconButton(onClick = ::create, enabled = name.isNotBlank(), modifier = Modifier.size(28.dp)) {
                 Icon(Icons.Default.Add, "Add tag", Modifier.size(20.dp))
             }
